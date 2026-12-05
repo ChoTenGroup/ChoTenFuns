@@ -130,7 +130,7 @@ object MachineProcessor {
         gridDrawn = context.gridDrawn
         drawBudget = context.drawBudget
 
-        // 3.9 发电机的燃料驱动 (标准发电机 / 可变发电机)
+        // 3.9 发电机的燃料驱动 (标准发电机 / 可变发电机) + 太阳能发电
         var jobCompleted = false
         var jobStarted = false
         if (type.isGenerator) {
@@ -139,6 +139,16 @@ object MachineProcessor {
             if (state.pendingOutput != null || state.pendingByproduct != null) {
                 deliverQuietly(machine, slots)
             }
+
+            // 太阳能发电处理（在燃料处理之前，因为太阳能不需要燃料）
+            if (type.isSolar) {
+                val solarResult = driveSolarGenerator(machine, def, tick, previous, context)
+                if (solarResult != null) {
+                    state.generationPerTick = context.generationPerTick
+                    return solarResult.copy(gridDrawn = gridDrawn, gridGained = context.gridGained)
+                }
+            }
+
             val burnResult = driveGenerator(machine, def, slots, tick, previous, context)
             if (burnResult != null) {
                 // 燃烧推进 / 缺燃料 / 无燃料配置都直接给出本 tick 的结论
@@ -427,6 +437,54 @@ object MachineProcessor {
         val base = if (hasItems) MachineStatus.NO_INPUT else MachineStatus.IDLE
         val idle = idlePhase(machine, def, tick, previous, context.gridDrawn, context.drawBudget, base)
         return StepResult(previous, idle.current, context.gridDrawn, idle.gridGained)
+    }
+
+    /**
+     * 太阳能发电处理：根据采光系数计算发电量并推送到电网。
+     * 返回 null 表示不接管本 tick（例如电网已满无法接受发电）。
+     */
+    private fun driveSolarGenerator(
+        machine: MachineInstance,
+        def: MachineDefinition,
+        tick: Long,
+        previous: MachineStatus,
+        context: MachineStepContext,
+    ): StepResult? {
+        val state = machine.state
+        val solarConfig = def.solarConfig
+
+        // 获取采光系数（0.0 ~ 1.0），null 表示环境不提供采光信息，默认为 1.0
+        val solarFactor = machine.environment.solarFactor(machine.key) ?: 1.0
+
+        // 计算实际发电量：基础发电量 × 采光系数
+        val baseGeneration = def.defaultGenerationPerTick()
+        val actualGeneration = (baseGeneration * solarFactor * def.generationMultiplier).toLong().coerceAtLeast(0L)
+
+        // 如果发电量为 0（夜晚或完全遮挡），进入 IDLE 状态
+        if (actualGeneration <= 0L) {
+            state.generationPerTick = 0L
+            val idle = idlePhase(machine, def, tick, previous, context.gridDrawn, context.drawBudget, MachineStatus.IDLE)
+            return StepResult(previous, idle.current, context.gridDrawn, idle.gridGained)
+        }
+
+        // 检查电网是否能接受发电
+        if (!machine.environment.canAcceptGeneration(machine.key)) {
+            state.generationPerTick = 0L
+            return StepResult(previous, transitionStatus(machine, MachineStatus.BLOCKED, tick), context.gridDrawn)
+        }
+
+        // 推送能量到电网
+        machine.environment.generateToGrid(machine.key, actualGeneration)
+        context.generate(actualGeneration)
+        state.generationPerTick = actualGeneration
+        state.idleTicks = 0L
+
+        return StepResult(
+            previous = previous,
+            current = transitionStatus(machine, MachineStatus.RUNNING, tick),
+            gridDrawn = context.gridDrawn,
+            gridGained = context.gridGained,
+        )
     }
 
     /** 待输出 [current] 能否与产出 [key] 合并 (无滞留 / 无产出 / 同种物品)。 */
