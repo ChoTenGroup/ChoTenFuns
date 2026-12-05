@@ -72,6 +72,8 @@ object ChoTenContent {
         // 结束后重建一次, 否则被删掉的物品/被改类型的机器定义会永久驻留在索引里
         // (`ItemManager.get(path)` 仍返回已删除物品; `/ctfmachine types` 恒为 0)。
         ItemManager.rebuildPathIndex()
+        // 分类索引同理: itemsIn 直接读索引, 不再每次全量扫描 ItemManager
+        CategoryManager.rebuildCategoryIndex()
         MachineTypeRegistry.rebuildIndex(MachineDefinitionRegistry.all)
 
         val counts = ContentCounts(

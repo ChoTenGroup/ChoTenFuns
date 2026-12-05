@@ -204,7 +204,13 @@ object MachineMenus {
                                 // 若该槽不允许取出 (mayExtract=false), 交换等于绕过取出限制,
                                 // 因此仅在槽内为空、或该槽同样允许取出时才放行。
                                 val slotHasItem = event.inventory.getItem(rawSlot)?.let { !it.type.isAir } == true
-                                if (slot.mayInsert() && slot.accepts(MachineItemKeys.keyOf(click.cursor)) &&
+                                // 同一 tick 内该格已有待回写记录: 取消二次点击防止刷物品
+                                val alreadyPending = synchronized(markLock) {
+                                    pendingSlots[machine.key]?.containsKey(rawSlot) == true
+                                }
+                                if (alreadyPending) {
+                                    event.isCancelled = true
+                                } else if (slot.mayInsert() && slot.accepts(MachineItemKeys.keyOf(click.cursor)) &&
                                     (!slotHasItem || slot.mayExtract())
                                 ) {
                                     event.isCancelled = false
@@ -216,13 +222,21 @@ object MachineMenus {
                             }
                             else -> {
                                 if (slot.mayExtract()) {
-                                    event.isCancelled = false
-                                    // 取出类点击: 记录操作前视图内容, 供过期回收计算差额
-                                    markSlot(
-                                        machine, rawSlot, player.uniqueId,
-                                        event.inventory.getItem(rawSlot)?.clone(),
-                                        isTake = true,
-                                    )
+                                    // 同一 tick 内该格已有待回写记录: 取消二次点击防止刷物品
+                                    val alreadyPending = synchronized(markLock) {
+                                        pendingSlots[machine.key]?.containsKey(rawSlot) == true
+                                    }
+                                    if (alreadyPending) {
+                                        event.isCancelled = true
+                                    } else {
+                                        event.isCancelled = false
+                                        // 取出类点击: 记录操作前视图内容, 供过期回收计算差额
+                                        markSlot(
+                                            machine, rawSlot, player.uniqueId,
+                                            event.inventory.getItem(rawSlot)?.clone(),
+                                            isTake = true,
+                                        )
+                                    }
                                 } else {
                                     // 展示/锁定槽位不可取
                                     event.isCancelled = true
@@ -709,7 +723,7 @@ object MachineMenus {
             "production-bar" -> PowerFormat.renderBar(
                 productionRatio(machine), barLength(), "<#7fa87a>", "<#6d6d76>"
             )
-            "production-per-tick" -> (job?.productionRate ?: 1).toString()
+            "production-per-tick" -> (job?.productionRate ?: 1.0).toString()
             else -> ""
         }
     }
@@ -785,9 +799,7 @@ object MachineMenus {
     /** 状态文案可在菜单文件 `status.<状态>.<键>` 里覆盖。 */
     private fun statusText(status: MachineStatus, key: String, def: String): String {
         val menu = MenuRegistry.getOrFallback(MenuDefaults.MACHINE) ?: return def
-        val raw = menu.options?.getConfigurationSection("status")?.getConfigurationSection(status.key)
-            ?: return def
-        return raw.getString(key)?.takeIf { it.isNotBlank() } ?: def
+        return menu.optionString("status.${status.key}.$key") ?: def
     }
 
     private fun defaultStatusName(status: MachineStatus): String = when (status) {

@@ -31,5 +31,6 @@ object MachineBlockBehaviors {
             existing ?: throw IllegalStateException("Failed to register or locate ${MachineBlockBehavior.TYPE}", t)
         }
         registered = true
+        taboolib.common.platform.function.info("[ChoTenFuns] Registered block behavior type: ${MachineBlockBehavior.TYPE}")
     }
 }

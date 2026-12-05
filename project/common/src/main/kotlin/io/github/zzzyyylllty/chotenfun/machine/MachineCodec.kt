@@ -135,8 +135,8 @@ object MachineCodec {
                 progress = progress.coerceIn(0L, total),
                 totalTicks = total,
                 energyPerTick = perTick,
-                // 旧存档无此字段: 按 1 处理 (等价于"每 tick 产出 1 份")
-                productionPerTick = asLong(jobMap[K_PRODUCTION_PER_TICK]).toInt().coerceAtLeast(1),
+                // 旧存档无此字段: 按 1.0 处理 (等价于"每 tick 产出 1 份")
+                productionPerTick = asDouble(jobMap[K_PRODUCTION_PER_TICK]).let { if (it <= 0.0) 1.0 else it },
             )
         }
         into.burn = (data[K_BURN] as? Map<*, *>)?.let { burnMap ->

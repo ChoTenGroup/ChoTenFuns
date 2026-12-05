@@ -21,7 +21,7 @@ enum class MachineStatus(val key: String) {
 
     companion object {
         fun parse(value: String?): MachineStatus? =
-            value?.trim()?.lowercase()?.let { v -> entries.firstOrNull { it.key == v || it.name.equals(v, ignoreCase = true) } }
+            value?.trim()?.lowercase()?.let { v -> values().firstOrNull { it.key == v || it.name.equals(v, ignoreCase = true) } }
     }
 }
 
@@ -42,7 +42,7 @@ enum class RedstoneMode(val key: String) {
 
     companion object {
         fun parse(value: String?): RedstoneMode =
-            value?.trim()?.lowercase()?.let { v -> entries.firstOrNull { it.key == v || it.name.equals(v, ignoreCase = true) } }
+            value?.trim()?.lowercase()?.let { v -> values().firstOrNull { it.key == v || it.name.equals(v, ignoreCase = true) } }
                 ?: IGNORE
     }
 }
@@ -58,19 +58,19 @@ data class MachineJob(
     /** 每 tick 能量消耗 (启动时快照) */
     val energyPerTick: Long,
     /**
-     * 每 tick 的生产预算 (物品产出数量)。
+     * 每 tick 的生产预算 (物品产出数量, 允许小数如 0.5)。
      *
-     * 标准机器 = 1 (每 tick 推进一格进度); 材料生成器 / 可变耗能机器按数据
-     * 声明产出速率, 完成时按已累计的预算发放产物。0 = 按 1 处理。
+     * 标准机器 = 1.0 (每 tick 推进一格进度); 材料生成器 / 可变耗能机器按数据
+     * 声明产出速率, 完成时按已累计的预算发放产物。0 或负数 = 按 1.0 处理。
      * 启动时快照, 任务进行中改配置不影响当前任务。
      */
-    val productionPerTick: Int = 1,
+    val productionPerTick: Double = 1.0,
 ) {
     val progressRatio: Double
         get() = if (totalTicks <= 0) 0.0 else (progress.toDouble() / totalTicks).coerceIn(0.0, 1.0)
 
-    /** 每 tick 生产速率 (0 视为 1, 兼容旧持久化数据)。 */
-    val productionRate: Int get() = if (productionPerTick <= 0) 1 else productionPerTick
+    /** 每 tick 生产速率 (0 或负数视为 1, 兼容旧持久化数据)。 */
+    val productionRate: Double get() = if (productionPerTick <= 0.0) 1.0 else productionPerTick
 }
 
 /**

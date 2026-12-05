@@ -308,18 +308,19 @@ object MenuRenderer {
         }
     }
 
-    /** 解析点击音效并播放 (异步提交, 避免在事件里做多余主线程工作)。 */
+    /** 解析点击音效并播放; 已在主线程时直接调用, 否则提交到主线程。 */
     fun playSound(player: Player, raw: String?) {
         val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return
         val parts = value.split(Regex("\\s+")).filter { it.isNotEmpty() }
         val key = parts.getOrNull(0) ?: return
         val volume = parts.getOrNull(1)?.toFloatOrNull() ?: 1.0F
         val pitch = parts.getOrNull(2)?.toFloatOrNull() ?: 1.0F
-        runCatching {
-            submit {
+        val play = {
+            runCatching {
                 player.playSound(Sound.sound(Key.key(key.replace('|', ':')), Sound.Source.MASTER, volume, pitch))
             }
         }
+        if (Bukkit.isPrimaryThread()) play() else submit { play() }
     }
 
     /** 宿主动作回调集合 (缺省 = 该动作不支持)。 */

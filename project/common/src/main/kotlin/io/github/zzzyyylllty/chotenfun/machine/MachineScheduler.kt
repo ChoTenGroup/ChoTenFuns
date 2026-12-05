@@ -56,6 +56,7 @@ object MachineScheduler {
     private val running = AtomicBoolean(false)
 
     /** 主线程心跳任务句柄 (stop/reload 时必须取消, 否则旧闭包叠加 -> 重复心跳)。 */
+    @Volatile
     private var task: PlatformExecutor.PlatformTask? = null
 
     /** 队列/幂等集合共用的全局锁 (排队机器数量级小, 一把锁足够)。 */

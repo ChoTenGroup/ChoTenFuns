@@ -3,18 +3,26 @@ package io.github.zzzyyylllty.chotenfun.util
 import io.github.zzzyyylllty.chotenfun.ChoTenFun.config
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.sound.Sound
+import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import taboolib.common.platform.function.submit
 import taboolib.library.xseries.XSound.play
 
 object SoundUtil {
     fun playSound(player: Player, soundName: String, source: Sound.Source, volume: Float, pitch: Float) {
-        submit { player.playSound(Sound.sound(
-            Key.key(soundName),
-            source,
-            volume,
-            pitch
-        ))
+        val action = Runnable {
+            player.playSound(Sound.sound(
+                Key.key(soundName),
+                source,
+                volume,
+                pitch
+            ))
+        }
+        // 主线程直接播放, 避免 1-tick 延迟; 其他线程调度到主线程执行
+        if (Bukkit.isPrimaryThread()) {
+            action.run()
+        } else {
+            submit { action.run() }
         }
     }
 

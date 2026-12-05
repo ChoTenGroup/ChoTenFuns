@@ -14,7 +14,7 @@ enum class MachineEnergyRole(val key: String) {
 
     companion object {
         fun parse(value: String?): MachineEnergyRole? =
-            value?.trim()?.lowercase()?.let { v -> entries.firstOrNull { it.key == v } }
+            value?.trim()?.lowercase()?.let { v -> values().firstOrNull { it.key == v } }
     }
 }
 
@@ -25,7 +25,7 @@ enum class MachineTrait(val key: String) {
 
     companion object {
         fun parse(value: String?): MachineTrait? =
-            value?.trim()?.lowercase()?.let { v -> entries.firstOrNull { it.key == v } }
+            value?.trim()?.lowercase()?.let { v -> values().firstOrNull { it.key == v } }
     }
 }
 
@@ -412,6 +412,7 @@ object SolarMachineHandler : MachineTypeHandler {
                 context.statusMessage = "grid-full"
                 return null
             }
+            // 记账口径为标称发电量; 实际入池量由电网按容量夹紧
             context.machine.environment.generateToGrid(context.machine.key, produced)
             context.generate(produced)
         }

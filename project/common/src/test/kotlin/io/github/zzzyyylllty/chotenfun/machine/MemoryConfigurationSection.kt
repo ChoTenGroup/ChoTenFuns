@@ -34,13 +34,31 @@ class MemoryConfigurationSection(
         fun fromFile(file: File): MemoryConfigurationSection {
             val root = file.inputStream().use { Yaml().load<Any?>(it) }
             @Suppress("UNCHECKED_CAST")
-            val map = (root as? Map<String, Any?>)?.let { LinkedHashMap(it) } ?: LinkedHashMap()
-            return MemoryConfigurationSection(name = file.name, data = map)
+            val map = (normalizeKeys(root) as? Map<String, Any?>) ?: LinkedHashMap()
+            return MemoryConfigurationSection(name = file.name, data = LinkedHashMap(map))
         }
 
         /** 从 Map 构建 (嵌套 Map 递归包装)。 */
-        fun fromMap(map: Map<String, Any?>, name: String = ""): MemoryConfigurationSection =
-            MemoryConfigurationSection(name = name, data = LinkedHashMap(map))
+        fun fromMap(map: Map<String, Any?>, name: String = ""): MemoryConfigurationSection {
+            @Suppress("UNCHECKED_CAST")
+            val normalized = normalizeKeys(map) as Map<String, Any?>
+            return MemoryConfigurationSection(name = name, data = LinkedHashMap(normalized))
+        }
+
+        /**
+         * SnakeYAML 会把 `53:` 这类键解析成 Integer, 而真实的 TabooLib / Bukkit
+         * [ConfigurationSection] 的键一律是 String。这里递归规范化, 避免
+         * `getKeys` / `getValues` 迭代时 Integer -> String 强转崩溃。
+         */
+        private fun normalizeKeys(value: Any?): Any? = when (value) {
+            is Map<*, *> -> LinkedHashMap<String, Any?>().apply {
+                for ((k, v) in value) {
+                    if (k != null) put(k.toString(), normalizeKeys(v))
+                }
+            }
+            is List<*> -> value.map { normalizeKeys(it) }
+            else -> value
+        }
     }
 
     // ------------------------------------------------------------- //

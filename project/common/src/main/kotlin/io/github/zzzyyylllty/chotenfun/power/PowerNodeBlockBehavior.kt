@@ -48,7 +48,7 @@ class PowerNodeBlockBehavior private constructor(
     }
 
     @Volatile
-    private var controllerId: Int = 0
+    private var controllerId: Int = -1  // -1 = 未初始化哨兵, 避免与 CE 合法 id 0 重叠
 
     // --- EntityBlock ---
     // CE only creates a BlockEntity for blocks whose behavior implements
@@ -378,6 +378,11 @@ class PowerNodeBlockEntityController(
         // 直接返回 false, 不会误删别人的节点。
         val world = blockEntity.world ?: return
         PowerNodeBridge.unregister(world.world.platformWorld(), blockEntity.pos)
+        // 节点永久移除: 清理调试标记, 防止 DebugState 留有幽灵条目
+        val w = runCatching { world.world.platformWorld() as? org.bukkit.World }.getOrNull() ?: return
+        io.github.zzzyyylllty.chotenfun.debug.DebugState.forget(
+            PowerNodeKey(w.uid.toString(), blockEntity.pos.x(), blockEntity.pos.y(), blockEntity.pos.z())
+        )
     }
 
     override fun saveCustomData(data: CompoundTag) {

@@ -293,11 +293,7 @@ class MenuParseTest {
         )
         val definition = MenuDefinition.parse("machine_demo", section)
         assertEquals(30, definition.barLength)
-        assertEquals(
-            "待机中",
-            definition.options?.getConfigurationSection("status")
-                ?.getConfigurationSection("idle")?.getString("status-name"),
-        )
+        assertEquals("待机中", definition.optionString("status.idle.status-name"))
     }
 
     // ------------------------------------------------------------------ //
@@ -413,11 +409,7 @@ class MenuParseTest {
         }
         assertEquals(20, machine.barLength)
         // 状态名覆盖表
-        assertEquals(
-            "运行中",
-            machine.options?.getConfigurationSection("status")
-                ?.getConfigurationSection("running")?.getString("status-name"),
-        )
+        assertEquals("运行中", machine.optionString("status.running.status-name"))
 
         // 物流终端: 36 个物品格
         val cargo = loaded.getValue(MenuDefaults.CARGO_TERMINAL)

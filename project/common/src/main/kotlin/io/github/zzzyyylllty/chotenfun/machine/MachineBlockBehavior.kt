@@ -299,9 +299,16 @@ class MachineBlockEntityController(
      * 注销等清理仍统一由随后的 [onUnload] 负责。
      */
     override fun onRemove() {
-        val instance = live ?: return
         val world = blockEntity.world ?: return
         val platformWorld = world.world.platformWorld() as? World ?: return
+        // 方块被永久移除: 清理调试标记, 避免 DebugState 留下幽灵条目
+        // (区块卸载只走 onUnload, 不会触发这里, 存档标记仍然保留)
+        io.github.zzzyyylllty.chotenfun.debug.DebugState.forget(
+            io.github.zzzyyylllty.chotenfun.power.PowerNodeKey(
+                platformWorld.uid.toString(), blockEntity.pos.x(), blockEntity.pos.y(), blockEntity.pos.z()
+            )
+        )
+        val instance = live ?: return
         MachineBlockBehavior.dropContents(instance, platformWorld, blockEntity.pos)
     }
 

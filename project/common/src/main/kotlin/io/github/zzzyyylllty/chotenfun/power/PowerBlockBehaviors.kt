@@ -31,20 +31,25 @@ object PowerBlockBehaviors {
         private set
 
     fun register(defaultPowerDistance: Int = 0, enabled: Boolean = true) {
-        this.defaultPowerDistance = defaultPowerDistance.coerceAtLeast(0)
-        this.powerEnabled = enabled
-        if (!::POWER_NODE.isInitialized) {
-            val key = Key.of(PowerNodeBlockBehavior.TYPE)
-            // CE's registry throws on duplicate keys; a plugin reload (PlugManX & co.)
-            // rebuilds our classloader and re-runs LOAD, so fall back to the existing entry.
-            POWER_NODE = try {
-                BlockBehaviors.register(key, PowerNodeBlockBehavior.FACTORY)
-            } catch (t: Throwable) {
-                warning("[ChoTenFuns] Power node behavior already registered in CraftEngine, reusing it")
-                @Suppress("UNCHECKED_CAST")
-                val existing = BuiltInRegistries.BLOCK_BEHAVIOR_TYPE.getValue(key) as? BlockBehaviorType<BlockBehavior>
-                existing ?: throw IllegalStateException("Failed to register or locate ${PowerNodeBlockBehavior.TYPE}", t)
+        // 写入 defaultPowerDistance / powerEnabled 在 @Volatile 保护下对所有线程可见;
+        // isInitialized + 注册路径必须原子化, 防止并发 reload 重复向 CE 注册同一 key。
+        synchronized(this) {
+            this.defaultPowerDistance = defaultPowerDistance.coerceAtLeast(0)
+            this.powerEnabled = enabled
+            if (!::POWER_NODE.isInitialized) {
+                val key = Key.of(PowerNodeBlockBehavior.TYPE)
+                // CE's registry throws on duplicate keys; a plugin reload (PlugManX & co.)
+                // rebuilds our classloader and re-runs LOAD, so fall back to the existing entry.
+                POWER_NODE = try {
+                    BlockBehaviors.register(key, PowerNodeBlockBehavior.FACTORY)
+                } catch (t: Throwable) {
+                    warning("[ChoTenFuns] Power node behavior already registered in CraftEngine, reusing it")
+                    @Suppress("UNCHECKED_CAST")
+                    val existing = BuiltInRegistries.BLOCK_BEHAVIOR_TYPE.getValue(key) as? BlockBehaviorType<BlockBehavior>
+                    existing ?: throw IllegalStateException("Failed to register or locate ${PowerNodeBlockBehavior.TYPE}", t)
+                }
             }
         }
+        taboolib.common.platform.function.info("[ChoTenFuns] Registered block behavior type: ${PowerNodeBlockBehavior.TYPE}")
     }
 }

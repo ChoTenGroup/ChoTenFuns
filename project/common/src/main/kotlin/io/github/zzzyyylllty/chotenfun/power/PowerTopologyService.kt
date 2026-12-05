@@ -88,8 +88,13 @@ class PowerTopologyService(
             }
         }
         // 物流拓扑: 节点增删标脏后按同一节拍重算 (并查集, 纯内存, 主线程直算)。
-        if (io.github.zzzyyylllty.chotenfun.cargo.CargoScheduler.consumeDirty()) {
-            io.github.zzzyyylllty.chotenfun.cargo.CargoNetworkManager.recompute()
+        // 物流异常不能杀死电力循环, 因此独立捕获。
+        try {
+            if (io.github.zzzyyylllty.chotenfun.cargo.CargoScheduler.consumeDirty()) {
+                io.github.zzzyyylllty.chotenfun.cargo.CargoNetworkManager.recompute()
+            }
+        } catch (t: Throwable) {
+            taboolib.common.platform.function.warning("[ChoTenFuns] Cargo recompute failed: ${t.message}")
         }
     }
 }

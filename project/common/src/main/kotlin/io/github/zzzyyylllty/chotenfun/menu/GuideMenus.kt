@@ -182,7 +182,9 @@ object GuideMenus {
             fail(player, MenuDefaults.GUIDE_ITEM)
             return
         }
-        val recipes = RecipeManager.getRecipes(item.fullId) + RecipeManager.getRecipes(item.path)
+        // 按 fullId 与 path 两路取配方后去重 (data class, distinct 按值去重)
+        val recipes = (RecipeManager.getRecipes(item.fullId) + RecipeManager.getRecipes(item.path))
+            .distinct()
         val category = CategoryManager.resolve(item.fullId)
         val itemName = MenuRenderer.stripTags(item.name.ifBlank { item.path })
 
@@ -489,19 +491,31 @@ object GuideMenus {
     }
 
     /**
-     * 按菜单 id 打开任意菜单 (支持 `guide_main` / `guide_category:<分类>` 形式)。
+     * 按菜单 id 打开任意菜单 (支持 `guide_main` / `guide_category#weapons` 形式)。
      *
-     * `guide_category` 需要分类参数, 因此约定: `menu: "guide_category#weapons"`。
+     * 参数分隔符优先用 `#`; 仅当 `#` 不存在且 `:` 前半段**不是**已知菜单 id 时
+     * 才把 `:` 视为分隔符 —— 避免命名空间冒号被误切 (如 `chotenfuns:item/x`)。
      */
     private fun openById(player: Player, menuId: String, page: Int): Boolean {
         val raw = menuId.trim()
-        val (id, arg) = if (raw.contains('#') || raw.contains(':')) {
-            raw.substringBefore('#').let { head ->
-                if (head == raw) raw.substringBefore(':') to raw.substringAfter(':')
-                else raw.substringBefore('#') to raw.substringAfter('#')
+        val (id, arg) = when {
+            raw.contains('#') ->
+                raw.substringBefore('#') to raw.substringAfter('#')
+            raw.contains(':') -> {
+                val head = raw.substringBefore(':')
+                when {
+                    // 整串本身就是已注册菜单 id (冒号属于 id/命名空间), 不切割
+                    MenuRegistry.getOrFallback(raw) != null -> raw to ""
+                    // 冒号前半段是已知菜单 id 时才把 ':' 当参数分隔符
+                    head == MenuDefaults.GUIDE_MAIN ||
+                        head == MenuDefaults.GUIDE_CATEGORY ||
+                        head == MenuDefaults.GUIDE_ITEM ||
+                        MenuRegistry.getOrFallback(head) != null ->
+                        head to raw.substringAfter(':')
+                    else -> raw to ""
+                }
             }
-        } else {
-            raw to ""
+            else -> raw to ""
         }
         return when (id) {
             MenuDefaults.GUIDE_MAIN -> {

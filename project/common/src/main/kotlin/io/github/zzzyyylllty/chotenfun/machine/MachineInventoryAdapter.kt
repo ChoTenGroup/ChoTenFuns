@@ -35,6 +35,7 @@ class MachineInventoryAdapter(
     }
 
     override fun insert(index: Int, key: String, amount: Int): Int {
+        if (amount <= 0) return 0  // 防止负数/零数量写入
         var remaining = amount
         val existing = inv().getItem(index)
         if (existing != null && !existing.type.isAir) {
@@ -46,11 +47,14 @@ class MachineInventoryAdapter(
                     existing.amount += move
                     remaining -= move
                 }
+                // 同 key: 无论是否放满, 槽位仍被占用, 不能用 setItem 覆盖
+                return remaining.coerceAtLeast(0)
             } else {
                 return remaining // 槽被异种物品占用
             }
         }
         if (remaining > 0) {
+            // 槽位为空, 新建堆叠
             val stack = MachineItemKeys.build(key, remaining) ?: return remaining
             val move = minOf(stack.maxStackSize, remaining)
             stack.amount = move

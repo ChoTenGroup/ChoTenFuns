@@ -50,6 +50,12 @@ object CargoTerminalMenu {
         render(player, key, 0)
     }
 
+    /** 玩家退出时清理终端会话登记 (防止退出重连后残留条目无界增长)。 */
+    fun cleanup(playerId: java.util.UUID) {
+        open.remove(playerId)
+        sessions.remove(playerId)
+    }
+
     /** 当前菜单定义 (缺失时用兜底定义, 保证终端始终能开)。 */
     private fun definition(): MenuDefinition? = MenuRegistry.getOrFallback(MenuDefaults.CARGO_TERMINAL)
 

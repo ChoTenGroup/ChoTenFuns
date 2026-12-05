@@ -139,7 +139,7 @@ object MachineProcessor {
             if (state.pendingOutput != null || state.pendingByproduct != null) {
                 deliverQuietly(machine, slots)
             }
-            val burnResult = driveGenerator(machine, def, tick, previous, context)
+            val burnResult = driveGenerator(machine, def, slots, tick, previous, context)
             if (burnResult != null) {
                 // 燃烧推进 / 缺燃料 / 无燃料配置都直接给出本 tick 的结论
                 state.generationPerTick = context.generationPerTick
@@ -266,22 +266,40 @@ object MachineProcessor {
             return idle.copy(gridGained = context.gridGained)
         }
         // 消耗输入 (无输入配方跳过)
+        // 记录已消耗的物品, 供输出空间再校验失败时退款。
+        val consumed = mutableListOf<Pair<String, Int>>()
         if (recipe.inputs.isNotEmpty()) {
             for (item in recipe.inputs) {
                 if (!consumeFromSlots(machine, inputSlots, item.normalized, item.amount)) {
-                    // 异步匹配与库存不同步 (玩家刚好取走): 让签名失效并等下一 tick
+                    // 异步匹配与库存不同步 (玩家刚好取走): 退还已扣物品, 让签名失效并等下一 tick
+                    for ((k, a) in consumed) insertIntoSlots(machine, inputSlots, PendingItem(k, a))
                     state.inputSignature = -1L
                     val idle = idlePhase(machine, def, tick, previous, gridDrawn, drawBudget, MachineStatus.NO_INPUT)
                     return idle.copy(gridGained = context.gridGained)
                 }
+                consumed += item.normalized to item.amount
             }
+        }
+        // 输出空间再校验: 预检通过后到消耗完成之间输出槽可能被其他逻辑填满
+        // 若此时放不下, 把已扣原料退回并等下一 tick (防止原料被吞)
+        if (outSlots.isNotEmpty() && !hasRoom(machine, outSlots, recipe.output, recipe.outputAmount)) {
+            for ((k, a) in consumed) insertIntoSlots(machine, inputSlots, PendingItem(k, a))
+            val idle = idlePhase(machine, def, tick, previous, gridDrawn, drawBudget, MachineStatus.OUTPUT_FULL)
+            return idle.copy(gridGained = context.gridGained)
+        }
+        if (recipe.byproduct != null && (bySlots.isNotEmpty() || outSlots.isNotEmpty()) &&
+            !hasRoom(machine, bySlots + outSlots, recipe.byproduct, recipe.byproductAmount)
+        ) {
+            for ((k, a) in consumed) insertIntoSlots(machine, inputSlots, PendingItem(k, a))
+            val idle = idlePhase(machine, def, tick, previous, gridDrawn, drawBudget, MachineStatus.BLOCKED)
+            return idle.copy(gridGained = context.gridGained)
         }
         state.job = MachineJob(
             recipeId = recipe.id,
             progress = 0L,
             totalTicks = recipe.durationTicks,
             energyPerTick = if (def.type.consumesEnergy) recipe.energyPerTick else 0L,
-            productionPerTick = recipe.productionPerTick.toInt().coerceAtLeast(1),
+            productionPerTick = recipe.productionPerTick,  // 保留小数精度 (如 0.5/tick)
         )
         state.recipeOutput = PendingItem(recipe.output, recipe.outputAmount)
         state.recipeByproduct = recipe.byproduct?.let { PendingItem(it, recipe.byproductAmount) }
@@ -302,6 +320,7 @@ object MachineProcessor {
     private fun driveGenerator(
         machine: MachineInstance,
         def: MachineDefinition,
+        slots: SlotMap,
         tick: Long,
         previous: MachineStatus,
         context: MachineStepContext,
@@ -344,8 +363,8 @@ object MachineProcessor {
             )
         }
 
-        // 燃料槽点火: 找到可烧的燃料
-        val fuelSlots = machine.slotMap.byRole(SlotRole.FUEL)
+        // 燃料槽点火: 找到可烧的燃料 (slots 由调用方传入, 避免重复锁获取)
+        val fuelSlots = slots.byRole(SlotRole.FUEL)
         // 没有燃料可点: 交给调用方处理待输出落槽 (返回 null = 不接管本 tick)。
         // 待输出已由调用方 :144-150 先行落槽, 这里不必重复判定。
         if (fuelSlots.isEmpty() && def.fuels.isEmpty()) return null
@@ -374,7 +393,7 @@ object MachineProcessor {
             if (!pendingCompatible(state.pendingOutput, fuel.output) ||
                 !pendingCompatible(state.pendingByproduct, fuel.byproduct)
             ) continue
-            val perTick = fuel.generationOr(def.generationPerTickOrDefault())
+            val perTick = fuel.generationOr(def.defaultGenerationPerTick())
             // 电网满/未接网时不要点火: 燃料一旦 consume 就没了, 而 deposit 会截断
             // 到 0 可用空间 -> 电能凭空消失、玩家白烧燃料。先探一次可容纳量,
             // 放不下就保持"有燃料但点不着"的状态等下一 tick (状态沿用 NO_INPUT 语义)。
@@ -436,9 +455,12 @@ object MachineProcessor {
      * 加工机有滞留产物时不会开新任务), 这里的告警分支只作兜底。
      */
     private fun mergePending(current: PendingItem?, item: PendingItem): PendingItem {
+        // 防止累积量溢出 (待输出通道堵死后每 tick 叠加)
+        if (item.amount <= 0) return current ?: item
         val existing = current ?: return item
         return if (MachineSlot.normalizeKey(existing.key) == MachineSlot.normalizeKey(item.key)) {
-            PendingItem(existing.key, existing.amount + item.amount)
+            val merged = existing.amount.toLong() + item.amount.toLong()
+            PendingItem(existing.key, merged.coerceAtMost(100_000L).toInt())
         } else {
             // 不同 key: 保留原来的 (不能被覆盖), 新的并到队列尾 (用分隔符不可行, 只保留一种)
             // 实际配置里副产物 key 固定, 不同 key 说明燃料表混用了多种产出 —— 记一条告警。
@@ -537,10 +559,6 @@ object MachineProcessor {
         }
         return StepResult(previous, current, drawn)
     }
-    /** 默认发电量 (可变发电机按定义系数折算)。菜单占位符共用, 故为 internal。 */
-    internal fun MachineDefinition.generationPerTickOrDefault(): Long =
-        (generationPerTick * generationMultiplier).toLong().coerceAtLeast(0L)
-
     /** 把待输出物品插入槽位组; 返回 true 表示仍有剩余 (没送完)。 */
     private fun deliver(
         machine: MachineInstance,
@@ -549,7 +567,8 @@ object MachineProcessor {
         setter: (PendingItem?) -> Unit,
     ): Boolean {
         val pending = getter() ?: return false
-        var remaining = pending.amount
+        // 防御负数/溢出: 待输出数量必须是 0..Int.MAX 的正数才参与落槽
+        var remaining = pending.amount.coerceIn(0, 100_000)
         for (slot in slots) {
             if (remaining <= 0) break
             remaining = machine.access.insert(slot.index, pending.key, remaining)
@@ -670,9 +689,7 @@ object MachineProcessor {
 }
 
 /**
- * [MachineProcessor] 内声明的扩展函数在对象外部需要显式导入才可见
- * (`MachineProcessor.generationPerTickOrDefault`), 菜单等外部调用点用这个
- * 顶层别名即可。
+ * 默认发电量 (可变发电机按定义系数折算)。菜单占位符等外部调用点用这个顶层函数。
  */
 internal fun MachineDefinition.defaultGenerationPerTick(): Long =
     (generationPerTick * generationMultiplier).toLong().coerceAtLeast(0L)

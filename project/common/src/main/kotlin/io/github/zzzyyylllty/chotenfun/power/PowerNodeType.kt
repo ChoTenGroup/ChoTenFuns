@@ -23,7 +23,7 @@ enum class PowerNodeType(
     companion object {
         fun parse(value: String?): PowerNodeType {
             if (value == null) return NONE
-            return entries.firstOrNull { it.name.equals(value.trim().replace('-', '_'), ignoreCase = true) }
+            return values().firstOrNull { it.name.equals(value.trim().replace('-', '_'), ignoreCase = true) }
                 ?: NONE
         }
     }

@@ -61,12 +61,8 @@ abstract class CargoBlockBehavior protected constructor(
         fun factoryFor(category: CargoCategory): BlockBehaviorFactory<BlockBehavior> = CargoFactory(category)
     }
 
-    @Volatile
-    private var controllerId: Int = 0
-
-    final override fun initControllerId(id: Int) {
-        this.controllerId = id
-    }
+    // initControllerId: EntityBlock 接口要求实现; 物流行为不使用控制器 id, 空实现即可。
+    final override fun initControllerId(id: Int) {}
 
     final override fun createBlockEntityController(blockEntity: BlockEntity): BlockEntityController =
         CargoBlockEntityController(blockEntity, this)
@@ -111,7 +107,13 @@ abstract class CargoBlockBehavior protected constructor(
 
     internal fun notifyNodeSaving(key: CargoNodeKey) = onNodeSaving(key)
 
-    internal fun notifyNodeRemoved(key: CargoNodeKey) = onNodeRemoved(key)
+    internal fun notifyNodeRemoved(key: CargoNodeKey) {
+        ParticleToggle.remove(key)
+        // 方块被永久移除: 清理调试标记, 防止 DebugState 留下幽灵条目
+        // (区块卸载只走 onUnload -> notifyNodeUnloaded, 存档标记仍然保留)
+        io.github.zzzyyylllty.chotenfun.debug.DebugState.forget(key)
+        onNodeRemoved(key)
+    }
 
     /** 每位置配置器粘贴的连接距离 (覆盖行为默认值; NBT 持久化)。 */
     private val linkOverrides = java.util.concurrent.ConcurrentHashMap<CargoNodeKey, Int>()
@@ -135,6 +137,7 @@ abstract class CargoBlockBehavior protected constructor(
     internal fun notifyNodeUnloaded(key: CargoNodeKey) {
         linkOverrides.remove(key)
         onNodeUnloaded(key)
+        ParticleToggle.remove(key)
         CargoBlockBehaviorRegistry.unregister(key)
     }
 

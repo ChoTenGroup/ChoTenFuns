@@ -228,12 +228,17 @@ object CargoBlockBehaviorRegistry {
     }
 }
 
-/** 节点粒子显示开关 (内存; 仅本会话)。 */
+/** 节点粒子显示开关 (内存; 仅本会话; 节点卸载/移除时清理)。 */
 object ParticleToggle {
     private val map = ConcurrentHashMap<CargoNodeKey, Boolean>()
     fun get(key: CargoNodeKey): Boolean = map[key] ?: false
     fun set(key: CargoNodeKey, on: Boolean) {
         if (on) map[key] = true else map.remove(key)
+    }
+
+    /** 节点卸载/移除时清理, 防止随区块增删无界增长。 */
+    fun remove(key: CargoNodeKey) {
+        map.remove(key)
     }
 }
 

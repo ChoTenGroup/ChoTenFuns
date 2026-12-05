@@ -29,6 +29,9 @@ object MenuFileLoader {
 
     private fun warn(message: String): Result<Unit> = runCatching { warningS(message) }
 
+    /** loadDefault/load 的互斥锁 (保证 unregister + register + fileMenuIds 更新原子化)。 */
+    private val loadLock = Any()
+
     /** 上一轮从文件加载的菜单 id (用于 reload 差量注销)。 */
     @Volatile
     private var fileMenuIds: Set<String> = emptySet()
@@ -57,7 +60,7 @@ object MenuFileLoader {
      *
      * 先解析完全部文件再统一注册, 因此跨文件的 `menu: <id>` 跳转顺序无关。
      */
-    fun load(dir: File): Int {
+    fun load(dir: File): Int = synchronized(loadLock) {
         val files = dir.walkTopDown()
             .filter { it.isFile && it.extension.lowercase() in setOf("yml", "yaml") }
             .sortedBy { it.relativeTo(dir).path }
@@ -69,12 +72,14 @@ object MenuFileLoader {
         }
 
         // 注销上一轮文件注册、本轮已消失的菜单 (删文件/删节点即删菜单)。
+        // 差量注销 + 注册 + fileMenuIds 更新都在锁内, 避免并发 reload 时
+        // 出现"先注销后又被旧集合补注册"的中间态。
         (fileMenuIds - menus.keys).forEach { MenuRegistry.unregister(it) }
         menus.values.forEach { MenuRegistry.register(it) }
         fileMenuIds = menus.keys.toSet()
 
         infoS("Loaded ${menus.size} menus from ${files.size} file(s) in '${dir.name}/'")
-        return menus.size
+        menus.size
     }
 
     /**

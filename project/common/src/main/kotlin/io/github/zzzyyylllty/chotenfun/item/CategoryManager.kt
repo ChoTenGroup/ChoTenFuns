@@ -50,6 +50,10 @@ object CategoryManager {
     private val lock = Any()
     private val categories = LinkedHashMap<String, ChoTenCategory>()
 
+    /** 分类 -> 物品列表索引 (rebuildCategoryIndex 维护, itemsIn 读取) */
+    @Volatile
+    private var categoryIndex: Map<String, List<ChoTenItem>> = emptyMap()
+
     val all: List<ChoTenCategory>
         get() = synchronized(lock) { categories.values.sortedWith(compareBy({ it.priority }, { it.id })) }
 
@@ -66,11 +70,27 @@ object CategoryManager {
         )
     }
 
-    /** 某分类下的所有物品 (按分类 priority -> 物品 id 排序) */
+    /** 某分类下的所有物品 (读分类索引, 不再每次全量扫描) */
     fun itemsIn(categoryId: String): List<ChoTenItem> =
-        ItemManager.all.filter { it.resolvedCategory() == categoryId }.sortedBy { it.id }
+        categoryIndex[categoryId] ?: emptyList()
 
-    fun clear() = synchronized(lock) { categories.clear() }
+    /**
+     * 重建分类索引 (categoryId -> 该分类物品, 按物品 id 排序)。
+     *
+     * ItemManager 的物品集合变化后调用 (内容加载收尾 / reload)。
+     */
+    fun rebuildCategoryIndex() {
+        val index = LinkedHashMap<String, MutableList<ChoTenItem>>()
+        for (item in ItemManager.all) {
+            index.getOrPut(item.resolvedCategory()) { ArrayList() }.add(item)
+        }
+        categoryIndex = index.mapValues { (_, list) -> list.sortedBy { it.id } }
+    }
+
+    fun clear() = synchronized(lock) {
+        categories.clear()
+        categoryIndex = emptyMap()
+    }
 
     // ------------------------------------------------------------------ //
     // 注册入口 (唯一的内容写入路径; 线程安全且幂等)

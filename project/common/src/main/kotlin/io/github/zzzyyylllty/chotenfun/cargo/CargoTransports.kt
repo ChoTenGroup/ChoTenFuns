@@ -358,7 +358,7 @@ class MeshTransportBehavior(
         if (f !in FACES) return false
         val r = role.lowercase()
         if (r !in listOf("input", "output", "none")) return false
-        val roles = faceRoles.computeIfAbsent(key) { HashMap() }
+        val roles = faceRoles.computeIfAbsent(key) { ConcurrentHashMap() }
         if (r == "none") roles.remove(f) else roles[f] = r
         return true
     }
@@ -392,7 +392,7 @@ class MeshTransportBehavior(
 
     override fun loadExtra(root: CompoundTag, key: CargoNodeKey) {
         val sub = root.getCompound("face-roles") ?: return
-        val roles = HashMap<String, String>()
+        val roles = ConcurrentHashMap<String, String>()
         for (face in FACES) {
             val role = sub.getString(face, "")?.takeIf { it.isNotBlank() } ?: continue
             roles[face] = role
@@ -566,6 +566,7 @@ object CargoBlockBehaviors {
             }
         }
         registered = true
+        taboolib.common.platform.function.info("[ChoTenFuns] Registered ${types.size} cargo behavior types: ${types.map { it.first }.joinToString(", ")}")
     }
 }
 

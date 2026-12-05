@@ -9,6 +9,8 @@
 coal_generator:
   name: "<#9a9aa2>燃煤发电机"
   type: fuel
+  energy:
+    capacity: 2000
   generation:
     per-tick: 20
   fuels:
@@ -44,6 +46,8 @@ fuel_generator:
   name: "<#c2a06a>燃油发电机"
   # 可变燃料发电机 (dynamic; 历史别名 dynamic_fuel 也可用): 每种燃料独立声明发电量
   type: dynamic
+  energy:
+    capacity: 2000
   generation:
     per-tick: 10
     multiplier: 1.0
@@ -75,6 +79,8 @@ fuel_generator:
 solar_generator:
   name: "<#6fb3b0>太阳能发电机"
   type: solar
+  energy:
+    capacity: 1000
   generation:
     per-tick: 8
   solar:

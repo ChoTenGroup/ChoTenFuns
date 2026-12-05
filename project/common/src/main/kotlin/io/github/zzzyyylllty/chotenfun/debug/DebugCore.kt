@@ -9,11 +9,14 @@ import net.kyori.adventure.text.format.TextDecoration
 import org.bukkit.Bukkit
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
+import org.bukkit.event.world.WorldUnloadEvent
+import taboolib.common.platform.event.SubscribeEvent
 import taboolib.common.platform.function.submitAsync
 import taboolib.common.platform.function.warning
 import taboolib.module.nms.getItemTag
 import org.bukkit.plugin.Plugin
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.lang.management.ManagementFactory
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -41,8 +44,22 @@ object DebugCore {
     @Volatile
     var devMode: Boolean = false
 
-    /** 本次服务端会话开始的毫秒时间戳 (uptime 用)。 */
-    val sessionStart: Long = System.currentTimeMillis()
+    /**
+     * 插件启用/reload 的毫秒时间戳 (uptime 用)。
+     * 由 ChoTenFun 在 ENABLE 和 reloadCustomConfig 时调用 [resetSessionStart] 更新,
+     * 防止 object 初始化时间 (JVM 启动) 与插件实际 enable 时间的偏差导致 uptime 虚高。
+     */
+    @Volatile
+    var sessionStart: Long = System.currentTimeMillis()
+        private set
+
+    /** 插件启用或 reload 时重置 uptime 计时。 */
+    fun resetSessionStart() {
+        sessionStart = System.currentTimeMillis()
+    }
+
+    // 已生成但尚未移除的浮空文字盔甲架 UUID 集合 (防泄漏)
+    private val liveHolograms: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
 
     // ------------------------------------------------------------------ //
     // 输出
@@ -365,6 +382,9 @@ object DebugCore {
     /**
      * 在方块上方生成一段短命文本标记 (默认 10 秒)。
      * 只在 [worldspawn]-able 服务端可用; 失败静默 (调试标记不该打断命令)。
+     *
+     * 生成的 ArmorStand UUID 记录在 [liveHolograms]; 插件禁用或世界卸载时统一清理,
+     * 防止 runTaskLater 未能调度时盔甲架永久残留于存档。
      */
     fun hologram(
         block: org.bukkit.block.Block,
@@ -385,17 +405,56 @@ object DebugCore {
                 stand.isCollidable = false
                 stand.customName(mmUtil.deserialize(text))
                 stand.isCustomNameVisible = true
-                // 老版本 API 兼容: 通过反射关闭记分板标签 (1.19+ 的 setCanMove 之类差异不碰)
-                runCatching { stand.setGravity(false) }
+                // 不保存到存档: 插件/服务端异常退出时盔甲架不会残留
+                runCatching { stand.isPersistent = false }
             }
+            liveHolograms.add(armorStand.uniqueId)
             val plugin = Bukkit.getPluginManager().getPlugin("ChoTenFuns")
-            if (plugin != null) {
-                Bukkit.getScheduler().runTaskLater(plugin, Runnable { runCatching { armorStand.remove() } }, seconds * 20L)
+            // 插件缺失或调度失败 (插件已 disable) 时同步移除, 避免盔甲架残留
+            val scheduled = plugin != null && runCatching {
+                Bukkit.getScheduler().runTaskLater(plugin, Runnable {
+                    runCatching { armorStand.remove() }
+                    liveHolograms.remove(armorStand.uniqueId)
+                }, seconds * 20L)
+            }.isSuccess
+            if (!scheduled) {
+                runCatching { armorStand.remove() }
+                liveHolograms.remove(armorStand.uniqueId)
             }
             true
         }.onFailure {
             warning("[ChoTenFuns] Failed to spawn debug hologram: ${it.message}")
         }.getOrDefault(false)
+    }
+
+    /** 世界卸载时清理属于该世界的全部调试浮空文字盔甲架。 */
+    @SubscribeEvent
+    fun onWorldUnload(event: WorldUnloadEvent) {
+        val world = event.world
+        val iter = liveHolograms.iterator()
+        while (iter.hasNext()) {
+            val uid = iter.next()
+            val entity = runCatching { world.getEntity(uid) }.getOrNull()
+            if (entity != null) {
+                runCatching { entity.remove() }
+                iter.remove()
+            }
+        }
+    }
+
+    /** 插件禁用时清理所有仍存活的调试浮空文字盔甲架 (由 ChoTenFun.shutdown 调用)。 */
+    fun cleanupHolograms() {
+        val iter = liveHolograms.iterator()
+        while (iter.hasNext()) {
+            val uid = iter.next()
+            iter.remove()
+            runCatching {
+                for (world in Bukkit.getWorlds()) {
+                    val entity = world.getEntity(uid)
+                    if (entity != null) { entity.remove(); break }
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------ //

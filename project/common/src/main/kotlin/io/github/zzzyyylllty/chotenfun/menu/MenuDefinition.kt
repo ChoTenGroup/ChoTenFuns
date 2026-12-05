@@ -62,9 +62,24 @@ data class MenuDefinition(
     val source: String = "",
     /** 进度条/能量条字符数 (null = 未声明, 由调用方决定默认值)。 */
     val barLength: Int? = null,
-    /** 其余未识别的顶层键 (供宿主读取自定义选项, 如 `status.<状态>.status-name`)。 */
-    val options: taboolib.library.configuration.ConfigurationSection? = null,
+    /** 其余未识别的顶层键 (供宿主读取自定义选项, 如 `status.<状态>.status-name`)。
+     *  存为纯 Map 树 (不持有父 ConfigurationSection 引用, 避免 YAML 树常驻内存)。 */
+    val options: Map<String, Any>? = null,
 ) {
+
+    /** 按点路径读取自定义选项 (如 `status.idle.status-name`), 不存在返回 null。 */
+    fun option(path: String): Any? {
+        var node: Any? = options ?: return null
+        for (part in path.split('.')) {
+            @Suppress("UNCHECKED_CAST")
+            node = (node as? Map<String, Any?>)?.get(part) ?: return null
+        }
+        return node
+    }
+
+    /** 按点路径读取字符串自定义选项 (空串视为 null)。 */
+    fun optionString(path: String): String? =
+        option(path)?.toString()?.takeIf { it.isNotEmpty() }
 
     /** 最终行数: 显式 rows 优先, 否则按布局推导, 再夹到 1..6。 */
     val resolvedRows: Int
@@ -213,8 +228,40 @@ data class MenuDefinition(
                 source = source,
                 barLength = (section.getString("bar-length") ?: section.getString("bar_length"))
                     ?.trim()?.toIntOrNull(),
-                options = section,
+                // 把顶层键复制成纯 Map 树, 切断对父 ConfigurationSection 的引用
+                options = sectionToMap(section).takeIf { it.isNotEmpty() },
             )
+        }
+
+        /**
+         * 把 ConfigurationSection 递归转为纯 Map<String, Any>,
+         * 切断对底层 YAML 树 (及其父节点) 的所有引用。
+         */
+        private fun sectionToMap(section: ConfigurationSection): Map<String, Any> {
+            val out = LinkedHashMap<String, Any>()
+            for ((k, v) in section.getValues(false)) {
+                when (v) {
+                    is ConfigurationSection -> out[k] = sectionToMap(v)
+                    else -> if (v != null) out[k] = deepCopyValue(v)
+                }
+            }
+            return out
+        }
+
+        /**
+         * 递归拷贝任意值: Map 树逐层重建, List 逐项拷贝, 其余直接使用 (不可变标量)。
+         */
+        @Suppress("UNCHECKED_CAST")
+        private fun deepCopyValue(v: Any): Any = when (v) {
+            is Map<*, *> -> {
+                val out = LinkedHashMap<String, Any>()
+                for ((mk, mv) in v as Map<*, *>) {
+                    if (mk != null && mv != null) out[mk.toString()] = deepCopyValue(mv)
+                }
+                out
+            }
+            is List<*> -> v.mapNotNull { if (it != null) deepCopyValue(it) else null }
+            else -> v
         }
     }
 }

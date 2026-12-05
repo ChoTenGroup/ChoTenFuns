@@ -24,9 +24,9 @@ import io.izzel.taboolib.gradle.PtcObject
 
 plugins {
     java
-    id("io.izzel.taboolib") version "2.0.31"
-    id("org.jetbrains.kotlin.jvm") version "1.9.24"
-    kotlin("plugin.serialization") version "1.9.24"
+    id("io.izzel.taboolib") version "2.0.40"
+    id("org.jetbrains.kotlin.jvm") version "2.2.0"
+    kotlin("plugin.serialization") version "2.2.0"
     id("maven-publish")
 }
 
@@ -36,6 +36,7 @@ allprojects {
     apply(plugin = "java-library")
     apply(plugin = "io.izzel.taboolib")
     apply(plugin = "org.jetbrains.kotlin.jvm")
+    apply(plugin = "org.jetbrains.kotlin.plugin.serialization")
     apply(plugin = "maven-publish")
     taboolib {
         env {
@@ -52,7 +53,7 @@ allprojects {
             )
         }
         version {
-            taboolib = "6.3.0-0e96352"
+            taboolib = "6.3.0-8f586e4"
             coroutines = "1.8.1"
             // 跳过 Kotlin 加载
             skipKotlin = false
@@ -70,6 +71,7 @@ allprojects {
         maven {
             // 枫溪的仓库
             url = uri("https://nexus.maplex.top/repository/maven-public/")
+            // TODO: 未验证该仓库是否支持 https; 确认支持后改用 https 并移除下面的 isAllowInsecureProtocol
             isAllowInsecureProtocol = true
         }
         maven("https://repo.gtemc.net/releases/")
@@ -98,9 +100,9 @@ allprojects {
 
     dependencies {
 
-        compileOnly("net.momirealms:craft-engine-core:26.9.2-SNAPSHOT") // 将 "{version}" 替换为插件稳定版本
-        compileOnly("net.momirealms:craft-engine-bukkit:26.9.2-SNAPSHOT") // 例如 0.0.60
-        compileOnly("net.momirealms:craft-engine-bukkit-proxy:26.9.2-SNAPSHOT")
+        compileOnly("net.momirealms:craft-engine-core:26.11-SNAPSHOT")
+        compileOnly("net.momirealms:craft-engine-bukkit:26.11-SNAPSHOT")
+        compileOnly("net.momirealms:craft-engine-bukkit-proxy:26.11-SNAPSHOT")
         taboo("io.github.almighty-satan:XSeries:13.6.0+26.1")
         // ItemBridge 1.0.31: 与 Sertraline 3.13.0.0 使用同一版本, 保证双方对 Sertraline
         // provider 的行为一致。注意 1.0.31 移除了 Builder.onHookSuccess/onHookFailure,
@@ -132,7 +134,9 @@ allprojects {
     }
 
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-        kotlinOptions.freeCompilerArgs += "-Xskip-metadata-version-check"
+        compilerOptions {
+            freeCompilerArgs.add("-Xskip-metadata-version-check")
+        }
     }
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()

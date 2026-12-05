@@ -44,6 +44,18 @@ object MenuItemFactory {
     @Volatile
     private var itemModelUnavailable = false
 
+    /** `Damageable#setDamage(int)` 方法的反射缓存 (只查找一次)。 */
+    @Volatile
+    private var damageMethod: java.lang.reflect.Method? = null
+
+    /** `Damageable` 类缓存 (instanceof 判断用, 避免每次调用 Class.forName)。 */
+    @Volatile
+    private var damageableClass: Class<*>? = null
+
+    /** 是否已确认该服务端不支持 setDamage (避免反复告警)。 */
+    @Volatile
+    private var damageUnavailable = false
+
     // ------------------------------------------------------------------ //
     // 构建
     // ------------------------------------------------------------------ //
@@ -171,17 +183,28 @@ object MenuItemFactory {
             .onFailure { warningS("Failed to set item-model '$model' on '$label': ${it.message}") }
     }
 
-    /** 耐久损耗值 (用于资源包 durability 模型); 探针式反射兼容。 */
+    /** 耐久损耗值 (用于资源包 durability 模型); 探针式反射, 类/方法均缓存。 */
     private fun applyDamage(meta: ItemMeta, damage: Int) {
-        runCatching {
-            val damageableClass = Class.forName("org.bukkit.inventory.meta.Damageable")
-            if (damageableClass.isInstance(meta)) {
-                val method = damageableClass.getMethod("setDamage", Int::class.javaPrimitiveType)
-                method.invoke(meta, damage)
-            }
-        }.onFailure {
-            warningS("damage is not supported on this server (${it.message})")
+        if (damageUnavailable) return
+        val cls = damageableClass ?: run {
+            val found = runCatching { Class.forName("org.bukkit.inventory.meta.Damageable") }.getOrNull()
+            if (found == null) { damageUnavailable = true; return }
+            damageableClass = found
+            found
         }
+        if (!cls.isInstance(meta)) return
+        val method = damageMethod ?: run {
+            val found = runCatching { cls.getMethod("setDamage", Int::class.javaPrimitiveType) }.getOrNull()
+            if (found == null) {
+                damageUnavailable = true
+                warningS("damage is not supported on this server (Damageable#setDamage not found)")
+                return
+            }
+            damageMethod = found
+            found
+        }
+        runCatching { method.invoke(meta, damage) }
+            .onFailure { warningS("damage is not supported on this server (${it.message})") }
     }
 
     /** 文本渲染: 占位符 -> MiniMessage (兼容 legacy `&`/`§`) + 关闭斜体。 */

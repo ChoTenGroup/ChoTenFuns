@@ -13,10 +13,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 object CargoScheduler {
 
     private val dirty = AtomicBoolean(false)
+    private val started = AtomicBoolean(false)
 
     @Volatile
     var running = false
         private set
+    @Volatile
     private var task: taboolib.common.platform.service.PlatformExecutor.PlatformTask? = null
 
     /** 节点增删时调用 (任意线程)。 */
@@ -35,7 +37,8 @@ object CargoScheduler {
      * @param periodTicks 主线程心跳周期 (MC tick)
      */
     fun start(periodTicks: Long = 20L) {
-        if (running) return
+        // compareAndSet: 避免两个并发调用同时通过 if (running) 检查后各启动一个 task
+        if (!started.compareAndSet(false, true)) return
         running = true
         task = submit(period = periodTicks.coerceAtLeast(1L)) {
             if (consumeDirty()) {
@@ -47,6 +50,7 @@ object CargoScheduler {
     }
 
     fun stop() {
+        started.set(false)
         running = false
         task?.cancel()
         task = null

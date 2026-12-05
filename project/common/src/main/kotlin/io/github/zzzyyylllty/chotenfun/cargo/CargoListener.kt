@@ -71,9 +71,13 @@ object CargoListener : Listener {
         event.isCancelled = true
     }
 
-    /** 玩家退出时清理配置器剪贴板, 避免内存随重连玩家数无界增长。 */
+    /** 玩家退出时清理全部物流会话状态, 避免内存随重连玩家数无界增长。 */
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
-        ConfiguratorClipboards.remove(event.player.uniqueId)
+        val id = event.player.uniqueId
+        ConfiguratorClipboards.remove(id)
+        WirelessClipboards.remove(id)
+        // 终端菜单的 open/sessions 映射通过 cleanup 统一清除
+        CargoTerminalMenu.cleanup(id)
     }
 }

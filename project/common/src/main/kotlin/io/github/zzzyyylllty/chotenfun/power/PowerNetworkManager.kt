@@ -153,7 +153,8 @@ class PowerNetworkManager(
         val results = ArrayList<PowerNetworkSnapshot>()
         var networkId = 1L
         while (remaining.isNotEmpty()) {
-            val start = remaining.minWith(compareBy({ it.key.worldId }, { it.key.x }, { it.key.y }, { it.key.z }))
+            val start = remaining.minWithOrNull(compareBy({ it.key.worldId }, { it.key.x }, { it.key.y }, { it.key.z }))
+                ?: break  // 不应该发生，因为 remaining.isNotEmpty()
             val component = LinkedHashSet<PowerNode>()
             val queue = ArrayDeque<PowerNode>()
             queue.add(start)

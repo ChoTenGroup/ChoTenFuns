@@ -4,6 +4,7 @@ import taboolib.module.configuration.Configuration
 import taboolib.library.configuration.ConfigurationSection
 import java.io.File
 import io.github.zzzyyylllty.chotenfun.util.minimessage.legacyToMiniMessage
+import taboolib.common.platform.function.warning
 
 /**
  * Lore格式模板管理器
@@ -29,7 +30,16 @@ object LoreFormatManager {
                         val templateSection = config.getConfigurationSection(key)
                         if (templateSection != null) {
                             val template = parseTemplate(key, templateSection)
-                            loaded["${file.nameWithoutExtension}.$key"] = template
+                            val fullKey = "${file.nameWithoutExtension}.$key"
+                            // 同 key 跨文件覆盖不再是静默行为: 直接 key 与带文件前缀的 key
+                            // 各自查重, 让图鉴里"模板被别的文件顶掉"这种配置笔误可见。
+                            if (loaded.containsKey(key)) {
+                                warning("[ChoTenFuns] Duplicate lore template key '$key' in ${file.name}: overwrites an earlier definition")
+                            }
+                            if (loaded.containsKey(fullKey)) {
+                                warning("[ChoTenFuns] Duplicate lore template key '$fullKey' in ${file.name}: overwrites an earlier definition")
+                            }
+                            loaded[fullKey] = template
                             loaded[key] = template // 也可以直接通过key访问（如果没有冲突）
                         }
                     }

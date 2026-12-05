@@ -32,6 +32,14 @@ import taboolib.module.nms.getItemTag
  */
 object ItemManager {
 
+    /** `setItemModel(Key)` 方法的反射缓存 (只查找一次, 与 MenuItemFactory.applyItemModel 同构)。 */
+    @Volatile
+    private var itemModelMethod: java.lang.reflect.Method? = null
+
+    /** 是否已确认该服务端不支持 item-model (避免反复告警)。 */
+    @Volatile
+    private var itemModelUnavailable = false
+
     private val lock = Any()
     private val items = LinkedHashMap<String, ChoTenItem>()
 
@@ -139,12 +147,25 @@ object ItemManager {
             // Paper 1.20.5+: setEnchantmentGlintOverride(true)
             runCatching { meta.setEnchantmentGlintOverride(true) }
         }
-        // 1.21.2+ item-model (反射兼容低版本服务端)
+        // 1.21.2+ item-model (反射缓存, 兼容低版本服务端)
         if (item.itemModel != null) {
-            runCatching {
-                meta.javaClass.getMethod("setItemModel", Key::class.java).invoke(meta, Key.key(item.itemModel))
-            }.onFailure {
-                warningS("item-model not supported on this server for '${item.id}' (${it.message})")
+            val method = itemModelMethod ?: run {
+                if (!itemModelUnavailable) {
+                    val found = runCatching {
+                        meta.javaClass.getMethod("setItemModel", Key::class.java)
+                    }.getOrNull()
+                    if (found == null) {
+                        itemModelUnavailable = true
+                        warningS("item-model not supported on this server for '${item.id}' (needs 1.21.2+)")
+                    } else {
+                        itemModelMethod = found
+                    }
+                    found
+                } else null
+            }
+            if (method != null) {
+                runCatching { method.invoke(meta, Key.key(item.itemModel)) }
+                    .onFailure { warningS("Failed to set item-model '${item.itemModel}' for '${item.id}': ${it.message}") }
             }
         }
         stack.itemMeta = meta

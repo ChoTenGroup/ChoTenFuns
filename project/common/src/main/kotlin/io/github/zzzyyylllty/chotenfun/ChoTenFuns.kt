@@ -96,6 +96,8 @@ object ChoTenFun : Plugin() {
      */
     @Awake(LifeCycle.ENABLE)
     fun startup() {
+        // uptime 从插件 enable 起算, 而不是 object 类加载时刻
+        io.github.zzzyyylllty.chotenfun.debug.DebugCore.resetSessionStart()
         initializeExternalItems()
         initializeContent()
     }
@@ -221,8 +223,24 @@ object ChoTenFun : Plugin() {
         if (devMode) it.printStackTrace()
     }.isSuccess
 
+    /**
+     * DISABLE 唯一入口: 显式保证停机顺序。
+     *
+     * 过去 [shutdownPowerSystem] 与 [shutdownCargoSystem] 各自 @Awake(DISABLE),
+     * 同一阶段内的先后由 TabooLib 决定, 无法保证机器/电力先于物流停 (机器的
+     * 自动输出还依赖物流桥, 先停物流会把最后一次输出丢掉)。
+     * 这里统一为: 机器/电力 -> 物流。
+     */
     @Awake(LifeCycle.DISABLE)
-    fun shutdownPowerSystem() {
+    fun shutdown() {
+        // 调试浮空文字先清 (无业务依赖, 越早回收实体越好)
+        io.github.zzzyyylllty.chotenfun.debug.DebugCore.cleanupHolograms()
+        shutdownMachineAndPower()
+        shutdownCargoSystem()
+    }
+
+    /** 机器/电力停机: 停调度器 + 落盘 + 清注册表。 */
+    private fun shutdownMachineAndPower() {
         stopPowerService(clearEnergy = true)
         // 停机时同步把所有机器实例落盘状态交给 CE 保存流程 (区块保存会调用
         // saveCustomData); 这里只负责停掉调度器并清理运行时注册表。
@@ -247,9 +265,8 @@ object ChoTenFun : Plugin() {
         powerPeriod = 0L
     }
 
-    /** 插件停机 (DISABLE): 物流调度停止 + 注册表清空。 */
-    @Awake(LifeCycle.DISABLE)
-    fun shutdownCargoSystem() {
+    /** 插件停机 (由 [shutdown] 调用): 物流调度停止 + 注册表清空。 */
+    private fun shutdownCargoSystem() {
         io.github.zzzyyylllty.chotenfun.cargo.CargoScheduler.stop()
         io.github.zzzyyylllty.chotenfun.cargo.CargoNetworkManager.clear()
         io.github.zzzyyylllty.chotenfun.cargo.CargoBlockBehaviorRegistry.clearAll()
@@ -272,8 +289,12 @@ object ChoTenFun : Plugin() {
         // an async thread while the main thread is reading values risks torn
         // reads (TabooLib Configuration is not thread-safe). Do the reload on
         // the main thread and only keep the optional pre-work async.
-        submit(async = false) {
+        // `async` is forwarded so callers that already run on the main thread
+        // (async=false) avoid an unnecessary task submission round-trip.
+        submit(async = async) {
             reloadTimesCounter.incrementAndGet()
+            // reload 时重置 uptime 计时, 避免显示"插件启动到现在"而非"上次 reload 到现在"
+            io.github.zzzyyylllty.chotenfun.debug.DebugCore.resetSessionStart()
             config.reload()
             // Re-apply values that were captured at startup.
             devMode = runCatching { config.getBoolean("dev-mode", false) }.getOrDefault(false)

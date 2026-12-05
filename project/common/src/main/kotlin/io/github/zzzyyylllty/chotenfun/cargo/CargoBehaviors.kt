@@ -425,15 +425,14 @@ class CargoUnitBehavior(
     }
 
     override fun saveExtra(root: CompoundTag, key: CargoNodeKey) {
-        inventories[key]?.let { inv ->
-            CargoUnitStorage({ inv }, variant).save(root)
-        }
+        // 与 createStorage 同一查找模式 ({ inventories[key] }): 库存缺失时 save 内部自返回
+        CargoUnitStorage({ inventories[key] }, variant).save(root)
     }
 
     override fun loadExtra(root: CompoundTag, key: CargoNodeKey) {
         // onLoad 时序: createStorage 已建档, 直接恢复物品
-        val inv = inventories[key] ?: return
-        CargoUnitStorage({ inv }, variant).load(root)
+        // 与 createStorage 同一查找模式 ({ inventories[key] }): 库存缺失时 load 内部自返回
+        CargoUnitStorage({ inventories[key] }, variant).load(root)
     }
 }
 

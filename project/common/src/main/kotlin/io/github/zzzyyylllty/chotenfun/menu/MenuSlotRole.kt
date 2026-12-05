@@ -127,7 +127,7 @@ enum class MenuSlotRole(val key: String) {
 
         /** 别名表 (大小写不敏感)。 */
         private val ALIASES: Map<String, MenuSlotRole> = HashMap<String, MenuSlotRole>().also { map ->
-            for (role in entries) {
+            for (role in values()) {
                 map[role.key] = role
                 map[role.name.lowercase()] = role
             }

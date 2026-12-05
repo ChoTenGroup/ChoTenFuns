@@ -233,20 +233,24 @@ object CargoNetworkManager {
             val ra = find(a); val rb = find(b)
             if (ra != rb) parent[ra] = rb
         }
-        // 建边
-        for (i in snapshot.indices) {
-            val a = snapshot[i]
-            parent.putIfAbsent(a.key, a.key)
-            for (j in i + 1 until snapshot.size) {
-                val b = snapshot[j]
-                parent.putIfAbsent(b.key, b.key)
-                val limit = minOf(a.linkDistance, b.linkDistance)
-                if (limit <= 0) continue
-                if (a.key.worldId != b.key.worldId) continue
-                val dx = (a.key.x - b.key.x).toDouble()
-                val dy = (a.key.y - b.key.y).toDouble()
-                val dz = (a.key.z - b.key.z).toDouble()
-                if (dx * dx + dy * dy + dz * dz <= limit.toDouble() * limit) union(a.key, b.key)
+        // 建边: 先按世界分组 (跨世界永不连边), 组内用平方距离比较 (无 sqrt)
+        for (node in snapshot) parent.putIfAbsent(node.key, node.key)
+        val byWorld = HashMap<String, MutableList<CargoNode>>()
+        for (node in snapshot) {
+            byWorld.getOrPut(node.key.worldId) { mutableListOf() }.add(node)
+        }
+        for (group in byWorld.values) {
+            for (i in group.indices) {
+                val a = group[i]
+                for (j in i + 1 until group.size) {
+                    val b = group[j]
+                    val limit = minOf(a.linkDistance, b.linkDistance)
+                    if (limit <= 0) continue
+                    val dx = (a.key.x - b.key.x).toDouble()
+                    val dy = (a.key.y - b.key.y).toDouble()
+                    val dz = (a.key.z - b.key.z).toDouble()
+                    if (dx * dx + dy * dy + dz * dz <= limit.toDouble() * limit) union(a.key, b.key)
+                }
             }
         }
         // 聚合网络

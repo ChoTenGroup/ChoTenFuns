@@ -116,7 +116,10 @@ class WirelessReceiverBehavior(
     override fun onCargoTick(key: CargoNodeKey) {}
 
     override fun onNodeLoaded(key: CargoNodeKey) {
-        channels.computeIfAbsent(key) { UUID.randomUUID().toString() }.let { WirelessChannels.register(it, key) }
+        // computeIfAbsent: loadExtra 若已恢复存档频道则复用, 否则生成临时占位 UUID。
+        // 两种情况都立即登记; loadExtra 在发现占位与存档不同时会先注销占位再注册存档频道。
+        val ch = channels.computeIfAbsent(key) { UUID.randomUUID().toString() }
+        WirelessChannels.register(ch, key)
     }
 
     override fun onNodeUnloaded(key: CargoNodeKey) {
@@ -131,11 +134,13 @@ class WirelessReceiverBehavior(
 
     override fun loadExtra(root: CompoundTag, key: CargoNodeKey) {
         val saved = root.getString("channel", "").takeIf { it.isNotBlank() } ?: return
-        // 存档里的频道必须覆盖 onNodeLoaded 随机生成的临时频道, 否则重启后
-        // 频道变了, 发射器按钮指向旧频道 -> 永远找不到接收器 (无线链路静默失效)。
-        channels[key] = saved
-        // 并且重新登记到频道表: onNodeLoaded 早于 loadExtra 执行, 那时登记的是
-        // 随机频道; 不在这里补登记, 发射器按存档频道查表会查空。
+        // 存档里的频道必须覆盖 onNodeLoaded 随机生成的临时占位频道。
+        // 若 onNodeLoaded 已先于 loadExtra 注册了临时 UUID, 必须先注销该占位,
+        // 否则频道表里残留的临时条目永不清理 -> 每次区块重载泄漏一条注册。
+        val placeholder = channels.put(key, saved)
+        if (placeholder != null && placeholder != saved) {
+            WirelessChannels.unregister(placeholder, key)
+        }
         WirelessChannels.register(saved, key)
     }
 }
@@ -261,19 +266,22 @@ class AutoCrafterBehavior(
             }
             CargoTransfer.drawEnergy(key, energyPerCraft)
         }
-        // 产出入网 (放不下 -> 退还材料, 保材料安全)
+        // 产出入网 (放不下 -> 尝试回滚; 有产物流向下游则保留材料消耗以防复制)
         var outRemaining = recipe.outputAmount
         for (target in endpoints) {
             if (outRemaining <= 0) break
             outRemaining -= target.insert(recipe.output, outRemaining)
         }
         if (outRemaining > 0) {
-            // 回滚必须**先撤回已放入的产物**再退材料。
-            // 只退材料不动产物 = 每个 ctick 白赚 (outputAmount - outRemaining) 个产物,
-            // 材料一个不少: 可无限刷物品 (输出槽半满即可触发)。
+            // 先撤回已放入的产物; withdraw 返回**未能撤回**的数量。
+            // 若未撤回量 > 0, 说明有产物已被下游搬走 —— 此时不能退还材料:
+            // 退材料 + 产物留在下游 = 每次合成白送一批产物 (复制)。
+            // 若全部撤回 (unrecovered == 0), 合成彻底作废, 安全退还材料。
             val produced = recipe.outputAmount - outRemaining
-            if (produced > 0) withdraw(endpoints, recipe.output, produced)
-            refundAll(key, gathered, endpoints)
+            val unrecovered = if (produced > 0) withdraw(endpoints, recipe.output, produced) else 0
+            if (unrecovered == 0) {
+                refundAll(key, gathered, endpoints)
+            }
             return
         }
         // 副产物尽力而为 (放不下不回滚主产物)
@@ -317,10 +325,10 @@ class AutoCrafterBehavior(
     /**
      * 回滚: 把本轮已放入网络的产物重新取回 (回滚失败时留警告)。
      *
-     * 与 [refundAll] 配对使用; 取回是"把本该作废的产物收回", 取不回说明网络在
-     * 同一 ctick 内被外部改动, 此时宁可留一条警告也不静默复制。
+     * 与 [refundAll] 配对使用; 返回**未能撤回**的数量 (0 = 完全撤回)。
+     * 取不回说明产物已被下游搬走, 此时调用方不应退还材料。
      */
-    private fun withdraw(endpoints: List<CargoStorage>, key: String, amount: Int) {
+    private fun withdraw(endpoints: List<CargoStorage>, key: String, amount: Int): Int {
         var remaining = amount
         for (endpoint in endpoints) {
             if (remaining <= 0) break
@@ -336,6 +344,7 @@ class AutoCrafterBehavior(
                     "(partial output left in network after failed craft)"
             )
         }
+        return remaining
     }
 
     /** 来源物流网络的中枢 -> 电力网络 identity (无中枢/未接电网 = null)。 */

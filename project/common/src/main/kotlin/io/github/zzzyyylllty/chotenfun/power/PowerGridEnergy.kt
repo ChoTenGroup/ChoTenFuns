@@ -53,17 +53,23 @@ class PowerGridEnergyManager {
     fun tick(networks: List<PowerNetworkSnapshot>, elapsedTicks: Long = REFERENCE_TICKS) {
         val elapsed = elapsedTicks.coerceAtLeast(0L)
         lock.write {
-            val live = networks.associateBy { it.identity }
+            // HashSet 用于 O(1) 存活检测, 避免每个孤儿都对 live 列表做线性扫描
+            val liveIds = HashSet<String>(networks.size * 2)
+            for (n in networks) liveIds.add(n.identity)
+
             // 本轮未被任何网络认领的池 -> 孤儿。连同上轮冻结下来的孤儿一起结算。
-            for ((identity, pool) in pools.entries.filter { it.key !in live }) {
+            for ((identity, pool) in pools.entries.filter { it.key !in liveIds }) {
                 pools.remove(identity)
-                if (pool.stored > 0L) frozen.add(Orphan(pool.stored, pool.members))
+                if (pool.stored > 0L) frozen.addLast(Orphan(pool.stored, pool.members))
             }
             // 冻结表上限: 超出时丢弃最早的孤儿 (纯运行时缓冲, 重启本就清空),
             // 防止节点被永久拆除后孤儿永远无人认领、列表无限增长。
-            while (frozen.size > MAX_FROZEN_ORPHANS) frozen.removeAt(0)
+            while (frozen.size > MAX_FROZEN_ORPHANS) frozen.removeFirst()
 
-            for (network in networks.sortedBy { it.identity }) {
+            // sortedBy 一次性快照排序, 供两处循环共用 (避免重复排序分配)
+            val ordered = networks.sortedBy { it.identity }
+
+            for (network in ordered) {
                 val capacity = network.capacitorCapacity
                 val pool = pools.getOrPut(network.identity) { Pool(0L, capacity) }
                 pool.capacity = capacity
@@ -92,15 +98,17 @@ class PowerGridEnergyManager {
                 // 节点 -> 全部包含它的活跃网络 (一对多: 不能只记最后一个, 否则拆分
                 // 时只有一个后继能承接, 装不下的部分永远冻结 = 能量丢失)
                 val activeByNode = HashMap<PowerNodeKey, MutableList<PowerNetworkSnapshot>>()
-                for (network in networks) {
+                for (network in ordered) {
                     if (network.status != PowerNetworkStatus.ACTIVE) continue
                     for (node in network.nodes) activeByNode.getOrPut(node) { ArrayList(1) }.add(network)
                 }
                 val iterator = frozen.iterator()
                 while (iterator.hasNext()) {
                     val orphan = iterator.next()
-                    val successors = orphan.members.flatMapTo(HashSet()) { activeByNode[it].orEmpty() }
-                        .sortedBy { it.identity }
+                    // 保持按 identity 排序的后继顺序; 只有一个后继时无需排序分配
+                    val successorSet = orphan.members.flatMapTo(LinkedHashSet()) { activeByNode[it].orEmpty() }
+                    val successors: Collection<PowerNetworkSnapshot> =
+                        if (successorSet.size > 1) successorSet.sortedBy { it.identity } else successorSet
                     for (successor in successors) {
                         if (orphan.stored <= 0L) break
                         val target = pools[successor.identity] ?: continue
@@ -192,7 +200,7 @@ class PowerGridEnergyManager {
         var idleTicks: Long = 0L
     }
 
-    private val frozen = ArrayList<Orphan>()
+    private val frozen = ArrayDeque<Orphan>()
 
     private class Pool(
         var stored: Long,

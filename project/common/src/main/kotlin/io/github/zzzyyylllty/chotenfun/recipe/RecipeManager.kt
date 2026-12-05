@@ -134,6 +134,18 @@ object RecipeManager {
 
     private val types = LinkedHashMap<String, ChoTenRecipeType>()
 
+    /**
+     * 原料 ID -> 引用该原料的配方总数。
+     * 注册/移除配方时同步维护, 供 isIngredient/usageCount O(1) 查询。
+     */
+    private val ingredientIndex = HashMap<String, Int>()
+
+    /**
+     * 产出物品 ID -> 已注册配方的去重指纹集合 (type|ingredients 字符串)。
+     * 把 O(n²) 重复检测降为 O(1) 哈希查找。
+     */
+    private val recipeFingerprints = HashMap<String, HashSet<String>>()
+
     val allTypes: List<ChoTenRecipeType>
         get() = synchronized(lock) { types.values.toList() }
 
@@ -142,19 +154,21 @@ object RecipeManager {
     fun getRecipes(itemId: String): List<ChoTenRecipe> =
         synchronized(lock) { recipes[itemId]?.toList() ?: emptyList() }
 
-    /** 物品是否被任何配方引用为原料 */
+    /** 物品是否被任何配方引用为原料 (O(1) 索引查询) */
     fun isIngredient(itemId: String): Boolean = synchronized(lock) {
-        recipes.values.any { list -> list.any { it.ingredients.contains(itemId) } }
+        (ingredientIndex[itemId] ?: 0) > 0
     }
 
-    /** 用途数量 */
+    /** 用途数量 (O(1) 索引查询) */
     fun usageCount(itemId: String): Int = synchronized(lock) {
-        recipes.values.sumOf { list -> list.count { it.ingredients.contains(itemId) } }
+        ingredientIndex[itemId] ?: 0
     }
 
     fun clear() = synchronized(lock) {
         recipes.clear()
         types.clear()
+        ingredientIndex.clear()
+        recipeFingerprints.clear()
     }
 
     // ------------------------------------------------------------------ //
@@ -184,12 +198,7 @@ object RecipeManager {
      * 因此内容注册方重复调用 (例如 reload) 不会让图鉴出现重复条目。
      */
     fun registerRecipe(recipe: ChoTenRecipe) {
-        synchronized(lock) {
-            val list = recipes.getOrPut(recipe.result) { mutableListOf() }
-            if (list.none { it.type == recipe.type && it.ingredients == recipe.ingredients }) {
-                list += recipe
-            }
-        }
+        synchronized(lock) { addRecipeLocked(recipe) }
     }
 
     /** 批量注册配方, 返回实际新增数量。 */
@@ -197,15 +206,32 @@ object RecipeManager {
         var added = 0
         synchronized(lock) {
             for (recipe in batch) {
-                val list = recipes.getOrPut(recipe.result) { mutableListOf() }
-                if (list.none { it.type == recipe.type && it.ingredients == recipe.ingredients }) {
-                    list += recipe
-                    added++
-                }
+                if (addRecipeLocked(recipe)) added++
             }
         }
         return added
     }
+
+    /**
+     * 已持锁的注册实现: 指纹去重 + 原料索引维护。
+     * 返回 true 表示本次实际新增。
+     */
+    private fun addRecipeLocked(recipe: ChoTenRecipe): Boolean {
+        val fps = recipeFingerprints.getOrPut(recipe.result) { HashSet() }
+        if (!fps.add(fingerprintOf(recipe))) return false
+        recipes.getOrPut(recipe.result) { mutableListOf() } += recipe
+        // 维护原料索引: 每个非空原料格计入一次
+        for (ingredient in recipe.ingredients) {
+            if (ingredient.isNotEmpty()) {
+                ingredientIndex[ingredient] = (ingredientIndex[ingredient] ?: 0) + 1
+            }
+        }
+        return true
+    }
+
+    /** 配方去重指纹: type + 九宫格内容 (用不可见分隔符避免 ID 内的逗号造成碰撞)。 */
+    private fun fingerprintOf(recipe: ChoTenRecipe): String =
+        recipe.type + '\u0001' + recipe.ingredients.joinToString("\u0001")
 
     /** 当前已注册的配方总数。 */
     val recipeCount: Int
