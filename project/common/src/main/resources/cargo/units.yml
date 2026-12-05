@@ -27,3 +27,23 @@ cargo_unit_stacked:
   cargo-type: unit
   link-distance: 8
   variant: stacked
+
+cargo_unit_layered_limited:
+  cargo-type: unit
+  link-distance: 8
+  variant: layered_limited
+
+cargo_unit_layered_stacked:
+  cargo-type: unit
+  link-distance: 8
+  variant: layered_stacked
+
+cargo_unit_limited_stacked:
+  cargo-type: unit
+  link-distance: 8
+  variant: limited_stacked
+
+cargo_unit_layered_limited_stacked:
+  cargo-type: unit
+  link-distance: 8
+  variant: layered_limited_stacked

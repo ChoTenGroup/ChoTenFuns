@@ -36,14 +36,15 @@ object CargoListener : Listener {
         if (event.action != Action.RIGHT_CLICK_BLOCK) return
         val block = event.clickedBlock ?: return
         val item = event.item ?: return
-        val id = runCatching { item.getChoTenId() }.getOrNull() ?: return
+        val id = runCatching { item.cargoToolId() }.getOrNull() ?: return
         if (id != CargoInteractiveBehavior.RECORDER_ID) return
         // 未潜行: 记录仪惰性 (正常打开容器), 不拦截
         if (!event.player.isSneaking) return
         val player = event.player
         // 目标必须是容器 (InventoryHolder 状态)
         val state = runCatching { block.state }.getOrNull()
-        val isContainer = state is org.bukkit.inventory.InventoryHolder && state !is org.bukkit.entity.Player
+        val key = CargoNodeKey(block.world.uid.toString(), block.x, block.y, block.z)
+        val isContainer = (state is org.bukkit.inventory.InventoryHolder && state !is org.bukkit.entity.Player) || CargoPort.at(key) != null
         if (!isContainer) {
             player.sendMessage("§c[物流] 位置记录仪只能记录容器方块 (潜行+右键)")
             event.isCancelled = true
@@ -65,7 +66,7 @@ object CargoListener : Listener {
             event.isCancelled = true
             return
         }
-        RecorderData.write(item, block.world.uid.toString(), block.x, block.y, block.z)
+        RecorderData.write(item, block.world.uid.toString(), block.x, block.y, block.z, player.uniqueId)
         player.sendMessage("§a[物流] 已记录目标: (${block.x}, ${block.y}, ${block.z}) @ ${block.world.name}")
         player.sendMessage("§7对坐标传输器普通右键即可写入目标")
         event.isCancelled = true

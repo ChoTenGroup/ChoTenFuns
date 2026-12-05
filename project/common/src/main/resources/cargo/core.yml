@@ -47,3 +47,9 @@ cargo_injector:
 cargo_terminal:
   cargo-type: terminal
   link-distance: 8
+
+# 制造节点含网络九宫格合成。
+cargo_crafting_terminal:
+  cargo-type: crafting_terminal
+  node-type: access
+  link-distance: 8

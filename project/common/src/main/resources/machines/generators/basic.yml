@@ -32,7 +32,7 @@ coal_generator:
     title: "<#6d6d76>燃煤发电机 <#9a9aa2>%machine%"
     layout:
       - "#########"
-      - "#FCXOOOOW"
+      - "#FCXOO#FW"
       - "#####N#KR"
     char-filters:
       F:
@@ -68,7 +68,7 @@ fuel_generator:
     title: "<#6d6d76>燃油发电机 <#c2a06a>%machine%"
     layout:
       - "#########"
-      - "#FFCXOOOW"
+      - "#FFCXOO#W"
       - "#####N#KR"
     char-filters:
       F:
@@ -96,4 +96,5 @@ solar_generator:
     title: "<#6d6d76>太阳能发电机 <#6fb3b0>%machine%"
     layout:
       - "#########"
-      - "###C#N#K#"
+      # 仅显示电网能量、状态、信息与控制按钮, 不声明物品槽。
+      - "#W#S#N#KR"

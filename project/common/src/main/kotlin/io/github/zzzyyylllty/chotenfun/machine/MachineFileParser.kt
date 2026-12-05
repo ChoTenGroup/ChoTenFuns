@@ -130,7 +130,7 @@ object MachineFileParser {
     // ------------------------------------------------------------------ //
 
     /**
-     * 解析 `ui` 段。省略时给 [MachineUiConfig] 默认值; `rows` 缺省取布局行数。
+     * 解析 `ui` 段。省略时给 [MachineUiConfig] 默认值; 机器菜单统一 6 行。
      *
      * `char-roles` / `char-filters` 的键是布局字符 (单字符字符串); 图标字符
      * (`progress-char` 等) 写空字符串 / `none` 表示禁用。
@@ -139,7 +139,7 @@ object MachineFileParser {
         val defaults = MachineUiConfig()
         if (ui == null) return defaults
         val layout = ui.getStringList("layout").takeIf { it.isNotEmpty() } ?: defaults.layout
-        val rows = if (ui.contains("rows")) ui.getInt("rows") else layout.size
+        val rows = MachineMenuLayout.ROWS
         val charRoles = LinkedHashMap(defaults.charRoles)
         ui.getConfigurationSection("char-roles")?.let { roles ->
             for (key in roles.getKeys(false)) {
@@ -169,6 +169,7 @@ object MachineFileParser {
             pauseButtonChar = parseChar(ui.getString("pause-char"), defaults.pauseButtonChar),
             redstoneButtonChar = parseChar(ui.getString("redstone-char"), defaults.redstoneButtonChar),
             autoOutputButtonChar = parseChar(ui.getString("auto-output-char"), defaults.autoOutputButtonChar),
+            menuId = ui.getString("menu")?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 

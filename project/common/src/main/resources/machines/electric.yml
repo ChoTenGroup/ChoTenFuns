@@ -31,7 +31,7 @@
 #   fuels:          燃料表 (燃料发电机): map 简写 (物品: 时长) 或列表
 #   slots:          显式槽位列表 (index/role/filter/can-input/can-output)
 #   ui:             菜单配置
-#     rows          行数 (缺省 = 布局行数)
+#     rows          机器菜单固定为 6 行 × 9 列
 #     title         标题
 #     layout        布局字符行 (9 列; #=空白, 见 char-roles)
 #     char-roles    字符 -> 槽位角色覆盖 (默认 I/O/F/E/C/P/V/D/L/U)
@@ -54,7 +54,7 @@ electric_furnace:
     title: "<#6d6d76>电炉 <#c2a06a>%machine%"
     layout:
       - "#########"
-      - "#I#X#O#WS"
+      - "#IIX#OOWS"
       - "#####N#KR"
     char-filters:
       I:

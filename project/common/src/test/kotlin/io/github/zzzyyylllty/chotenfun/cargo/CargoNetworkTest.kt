@@ -7,9 +7,6 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 生产代码里的 typealias 在同一包, 测试包不同 -> 这里补一份同义别名。 */
-private typealias CargoNodeKey = PowerNodeKey
-
 /**
  * 物流网络/单元变体/传输计费纯逻辑测试 (不触 Bukkit; storage 用内存实现)。
  */
@@ -162,4 +159,19 @@ class CargoNetworkTest {
     fun `transportable defaults to true`() {
         assertTrue(MemStorage("s").transportable("material:stone"))
     }
+    @Test fun `unregister immediately invalidates captured network before next heartbeat`() {
+        CargoNetworkManager.clear()
+        val hub = CargoNodeKey("w", 0, 0, 0)
+        val unit = CargoNodeKey("w", 1, 0, 0)
+        CargoNetworkManager.register(CargoNode(hub, CargoNodeType.HUB, 8))
+        CargoNetworkManager.register(CargoNode(unit, CargoNodeType.UNIT, 8, storage = MemStorage("unit")))
+        CargoNetworkManager.recompute()
+        val captured = CargoNetworkManager.network(unit)!!
+        assertTrue(captured.isUsable)
+        CargoNetworkManager.unregister(hub)
+        assertFalse(captured.isUsable)
+        assertTrue(captured.storages().isEmpty())
+        assertNull(CargoNetworkManager.network(unit))
+    }
+
 }

@@ -78,6 +78,8 @@ object CargoCommand {
                 "§7网络: §f${network.identity.substringAfter(':')} §7节点: §f${network.nodeCount}" +
                     " §7中枢×§f${network.hubCount} §7状态: §f${network.reason}"
             )
+            sender.sendMessage("§7计费方式: 由物流中枢统一接入电网，其他物流节点无需单独进入电力拓扑")
+            sender.sendMessage("§7中枢可用电量: §f${CargoTransfer.availableEnergy(key)} B")
             for (storage in network.storages().take(12)) {
                 sender.sendMessage("§8 · §7端点: §f${storage.id}")
             }
@@ -165,6 +167,10 @@ object CargoCommand {
                     sender.sendMessage("§c配方不存在: §f$raw")
                     return@exec
                 }
+                if (resolved.generator || resolved.catalyst != null || resolved.inputs.isEmpty()) {
+                    sender.sendMessage("§c此配方不能编码到自动合成机")
+                    return@exec
+                }
                 crafter.setRecipe(key, resolved.id)
                 sender.sendMessage("§a已编码蓝图: §f${resolved.id} §7-> ${resolved.output}")
             }
@@ -183,7 +189,7 @@ object CargoCommand {
                 is WirelessTransmitterBehavior -> {
                     val templates = behavior.templatesOf(key)
                     sender.sendMessage("§b无线发射器 §7频道: §f${behavior.channelOf(key) ?: "-"}")
-                    sender.sendMessage("§7模板: §f${if (templates.isEmpty()) "全部放行" else templates.joinToString(", ")}")
+                    sender.sendMessage("§7模板: §f${if (templates.isEmpty()) "未设置，停止发送" else templates.joinToString(", ")}")
                     sender.sendMessage("§7设置: §f/ctfcargo wireless <物品key|clear>")
                 }
                 is WirelessReceiverBehavior -> {
@@ -204,7 +210,7 @@ object CargoCommand {
                 val raw = ctx["template"]
                 if (raw.equals("clear", ignoreCase = true)) {
                     tx.setTemplates(key, emptyList())
-                    sender.sendMessage("§a已清空模板 (发射器将放行全部物品)")
+                    sender.sendMessage("§a已清空模板 (发射器停止发送)")
                     return@exec
                 }
                 // 逗号分隔可一次配置多个模板

@@ -53,8 +53,8 @@ data class MachineUiConfig(
     /**
      * 该机器使用的菜单 id (`menus/` 下的定义)。
      *
-     * 留空 = 用全局 `machine` 菜单; 想给某台机器单独一套皮肤时填这里,
-     * 例如 `menu: machine_solar`。
+     * 留空 = 使用全局 `machine` 菜单外观, 图标位置由本机布局决定。
+     * 显式指定时采用该菜单的图标位置, 例如 `menu: machine_solar`。
      */
     val menuId: String? = null,
 )

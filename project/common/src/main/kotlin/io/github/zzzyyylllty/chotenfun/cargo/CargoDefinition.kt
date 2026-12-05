@@ -67,9 +67,10 @@ enum class CargoCategory(
         /** cargo-type -> 默认类别。 */
         fun of(cargoType: String): CargoCategory = when (cargoType.lowercase()) {
             "hub" -> HUB
-            "bridge", "injector", "terminal", "access" -> LINK
+            "bridge", "injector", "terminal", "access", "crafting_terminal" -> LINK
             "unit", "storage" -> STORAGE
             "point_single", "point-transporter", "point", "point_transporter",
+            "advanced_point", "advanced_mesh", "advanced_chain", "advanced_coordinate",
             "mesh", "chain", "coordinate", "wireless_tx", "wireless_rx" -> TRANSPORT
             "recipe_encoder", "auto_crafter", "auto_crafter_reserve", "destroyer" -> MACHINE
             else -> LINK

@@ -46,7 +46,7 @@ abstract class CargoInteractiveBehavior(
         val key = CargoNodeKey(bukkitWorld.uid.toString(), pos.x(), pos.y(), pos.z())
         val ceItem = context.getItem()
         val item = runCatching { ceItem?.platformItem() as? org.bukkit.inventory.ItemStack }.getOrNull()
-        val itemId = runCatching { item?.getChoTenId() }.getOrNull()
+        val itemId = runCatching { item?.cargoToolId() }.getOrNull()
         val sneaking = runCatching { cePlayer.isSecondaryUseActive() }.getOrDefault(false) == true
         // 反盗版检查 (失败时保守拒绝: 旧实现 getOrDefault(true) 一旦检疫
         // provider 抛异常就完全放行, 等于领地保护失效)
@@ -92,7 +92,8 @@ abstract class CargoInteractiveBehavior(
             player.sendMessage("§7[物流] 已复制接收器频道, 右键无线发射器完成配对")
             return
         }
-        if (!sneaking && this is WirelessTransmitterBehavior) {
+        if (!sneaking && this is WirelessTransmitterBehavior &&
+            ConfiguratorClipboards[player.uniqueId]?.type != configurationType) {
             val channel = WirelessClipboards[player.uniqueId]
             if (channel == null) {
                 player.sendMessage("§7[物流] 先潜行+右键无线接收器复制频道")
@@ -103,33 +104,23 @@ abstract class CargoInteractiveBehavior(
             player.sendMessage("§7[物流] 无线发射器已配对")
             return
         }
-        val node = CargoNetworkManager.get(key) ?: return
         if (sneaking) {
-            // 复制: cargo-type 由方块行为类型区分, 这里存 per-key 参数
-            ConfiguratorClipboards[player.uniqueId] = ConfiguratorClipboard(
-                node.type, node.linkDistance, node.variant
-            )
-            player.sendMessage("§7[物流] 已复制配置 (${node.type.name.lowercase()}, 距离 ${node.linkDistance})")
+            ConfiguratorClipboards[player.uniqueId] = ConfiguratorClipboard(configurationType, copySettings(key))
+            player.sendMessage("§a已复制方向和模板设置")
         } else {
-            val clip = ConfiguratorClipboards[player.uniqueId]
-            if (clip == null) {
-                player.sendMessage("§7[物流] 潜行+右键方块先复制配置")
+            val clip = ConfiguratorClipboards[player.uniqueId] ?: return
+            if (clip.type != configurationType) {
+                player.sendMessage("§c只能粘贴到相同类型的方块")
                 return
             }
-            if (clip.type != node.type) {
-                player.sendMessage("§c[物流] 类型不匹配 (剪贴板 ${clip.type.name.lowercase()} ≠ ${node.type.name.lowercase()})")
-                return
-            }
-            // 粘贴: 只更新连接距离 (变体语义在 behavior/storage 构造期固化,
-            // 注册表单改会造成注册表↔行为分歧; 变体粘贴需重建方块, 不支持)
-            CargoNetworkManager.register(CargoNode(key, node.type, clip.linkDistance, node.variant, node.storage))
-            CargoScheduler.markDirty()
-            // 写入 per-key 覆盖并请求保存, 区块重载后 onLoad 从 NBT 恢复
-            setLinkDistanceOverride(key, clip.linkDistance)
+            pasteSettings(key, clip.settings)
             markChanged(key)
-            player.sendMessage("§7[物流] 已粘贴配置 (距离 ${clip.linkDistance})")
+            player.sendMessage("§a已粘贴方向和模板设置")
         }
     }
+
+    internal open fun copySettings(key: CargoNodeKey): Map<String, String> = emptyMap()
+    internal open fun pasteSettings(key: CargoNodeKey, data: Map<String, String>) {}
 
     // --- 绘制器: 粒子开关 ---
 
@@ -148,12 +139,17 @@ abstract class CargoInteractiveBehavior(
             player.sendMessage("§c[物流] 位置记录仪为空 (先对目标容器潜行+右键记录)")
             return
         }
+        val owner = RecorderData.owner(item)
+        if (owner != player.uniqueId) {
+            player.sendMessage("§c记录仪必须由你本人记录")
+            return
+        }
         val coordinator = this as? CoordinateTransportBehavior
         if (coordinator == null) {
             player.sendMessage("§c[物流] 此方块不是坐标传输器")
             return
         }
-        coordinator.setTarget(key, target)
+        coordinator.setTarget(key, target, owner)
         player.sendMessage("§7[物流] 目标已设置: ${target.worldId.take(8)}… (${target.x}, ${target.y}, ${target.z})")
     }
 
@@ -165,11 +161,7 @@ abstract class CargoInteractiveBehavior(
 }
 
 /** 配置器剪贴板 (类型 + 距离 + 变体)。 */
-data class ConfiguratorClipboard(
-    val type: CargoNodeType,
-    val linkDistance: Int,
-    val variant: CargoUnitVariant,
-)
+data class ConfiguratorClipboard(val type: String, val settings: Map<String, String>)
 
 /** 玩家剪贴板 (内存; 重登清空)。 */
 val ConfiguratorClipboards = ConcurrentHashMap<UUID, ConfiguratorClipboard>()
@@ -231,6 +223,12 @@ object CargoBlockBehaviorRegistry {
 /** 节点粒子显示开关 (内存; 仅本会话; 节点卸载/移除时清理)。 */
 object ParticleToggle {
     private val map = ConcurrentHashMap<CargoNodeKey, Boolean>()
+    fun work(key: CargoNodeKey) {
+        if (!get(key)) return
+        val world = org.bukkit.Bukkit.getWorld(UUID.fromString(key.worldId)) ?: return
+        world.spawnParticle(org.bukkit.Particle.HAPPY_VILLAGER, key.x + 0.5, key.y + 1.15, key.z + 0.5, 3)
+    }
+
     fun get(key: CargoNodeKey): Boolean = map[key] ?: false
     fun set(key: CargoNodeKey, on: Boolean) {
         if (on) map[key] = true else map.remove(key)
@@ -251,10 +249,11 @@ object RecorderData {
     private const val KEY_TARGET = "chotenfuns.target"
 
     /** 潜行+右键容器 -> 写入记录仪。 */
-    fun write(item: org.bukkit.inventory.ItemStack, worldId: String, x: Int, y: Int, z: Int) {
+    fun write(item: org.bukkit.inventory.ItemStack, worldId: String, x: Int, y: Int, z: Int, owner: UUID) {
         runCatching {
             val tag = item.getItemTag()
             val sub = taboolib.module.nms.ItemTag()
+            sub["owner"] = taboolib.module.nms.ItemTagData(owner.toString())
             sub["world"] = taboolib.module.nms.ItemTagData(worldId)
             sub["x"] = taboolib.module.nms.ItemTagData(x)
             sub["y"] = taboolib.module.nms.ItemTagData(y)
@@ -265,6 +264,11 @@ object RecorderData {
             warning("[ChoTenFuns] Failed to write recorder target: ${it.message}")
         }
     }
+
+    fun owner(item: org.bukkit.inventory.ItemStack): UUID? = runCatching {
+        val sub = item.getItemTag().getDeep(KEY_TARGET) as? taboolib.module.nms.ItemTag
+        UUID.fromString(sub?.get("owner")?.asString())
+    }.getOrNull()
 
     /** 读取记录仪目标。 */
     fun read(item: org.bukkit.inventory.ItemStack): CargoNodeKey? {
@@ -278,3 +282,14 @@ object RecorderData {
         }.getOrNull()
     }
 }
+
+
+internal fun org.bukkit.inventory.ItemStack.cargoToolId(): String? =
+    getChoTenId() ?: net.momirealms.craftengine.bukkit.api.CraftEngineItems.getCustomItemId(this)?.asString()
+
+
+internal fun recorderPermission(owner: UUID, block: org.bukkit.block.Block): Boolean = runCatching {
+    val player = org.bukkit.Bukkit.getPlayer(owner) ?: return false
+    net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine.instance().antiGriefProvider()
+        .test(player, net.momirealms.craftengine.libraries.antigrieflib.Flag.OPEN_CONTAINER, block.location)
+}.getOrDefault(false)

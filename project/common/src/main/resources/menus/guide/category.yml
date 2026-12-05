@@ -25,29 +25,36 @@ items:
       - "<#6d6d76>点击查看配方"
 
   page-info:
+    item-model: "kangelicon:gui/chotenfun/info"
     material: material:paper
     name: "<#9a9aa2>第 <#6fb3b0>%page% <#9a9aa2>/ <#6d6d76>%max% <#4f4f56>(%count% 件)"
 
   prev-page-on:
+    item-model: "kangelicon:gui/chotenfun/prev"
     material: material:arrow
     name: "<#6fb3b0>上一页"
   prev-page-off:
+    item-model: "kangelicon:gui/chotenfun/prev_disabled"
     material: material:gray_dye
     name: "<#6d6d76>上一页"
 
   next-page-on:
+    item-model: "kangelicon:gui/chotenfun/next"
     material: material:arrow
     name: "<#6fb3b0>下一页"
   next-page-off:
+    item-model: "kangelicon:gui/chotenfun/next_disabled"
     material: material:gray_dye
     name: "<#6d6d76>下一页"
 
   back:
+    item-model: "kangelicon:gui/chotenfun/back"
     material: material:oak_door
     name: "<#d6c68a>返回分类"
     lore: ["<#6d6d76>回到分类列表"]
 
   close:
+    item-model: "kangelicon:gui/chotenfun/close"
     material: material:barrier
     name: "<#c4797a>关闭"
     lore: ["<#6d6d76>点击关闭菜单"]

@@ -1,0 +1,1532 @@
+items:
+  chotenfuns:cargo_hub:
+    data:
+      item_name: <!i><#6fb3b0>物流中枢
+      lore:
+      - <!i><gray>物流网络需要恰好一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_hub
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_bridge:
+    data:
+      item_name: <!i><#6fb3b0>物流连接桥
+      lore:
+      - <!i><gray>物流网络需要恰好一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_bridge
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_injector:
+    data:
+      item_name: <!i><#6fb3b0>物流注入器
+      lore:
+      - <!i><gray>物流网络需要恰好一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_injector
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_terminal:
+    data:
+      item_name: <!i><#6fb3b0>物流检索节点
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_terminal
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_crafting_terminal:
+    data:
+      item_name: <!i><#6fb3b0>物流制造节点
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_crafting_terminal
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_recipe_encoder:
+    data:
+      item_name: <!i><#6fb3b0>物流配方生成器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_recipe_encoder
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_auto_crafter:
+    data:
+      item_name: <!i><#6fb3b0>物流自动合成机
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_auto_crafter
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_auto_crafter_reserve:
+    data:
+      item_name: <!i><#6fb3b0>物流自动合成机-预留
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_auto_crafter_reserve
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_destroyer:
+    data:
+      item_name: <!i><#6fb3b0>物流清除器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_destroyer
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_point_single:
+    data:
+      item_name: <!i><#6fb3b0>单格对点传输器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: chotenfuns:block/cargo_rod
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_point_single
+        states:
+          properties:
+            facing:
+              type: 6-direction
+              default: north
+          appearances:
+            up:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+            down:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 180
+            north:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 90
+            south:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 270
+            east:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 90
+                y: 90
+            west:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 90
+                y: 270
+          variants:
+            facing=up:
+              appearance: up
+            facing=down:
+              appearance: down
+            facing=north:
+              appearance: north
+            facing=south:
+              appearance: south
+            facing=east:
+              appearance: east
+            facing=west:
+              appearance: west
+  chotenfuns:cargo_point:
+    data:
+      item_name: <!i><#6fb3b0>对点传输器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: chotenfuns:block/cargo_rod
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_point
+        states:
+          properties:
+            facing:
+              type: 6-direction
+              default: north
+          appearances:
+            up:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+            down:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 180
+            north:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 90
+            south:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 270
+            east:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 90
+                y: 90
+            west:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 90
+                y: 270
+          variants:
+            facing=up:
+              appearance: up
+            facing=down:
+              appearance: down
+            facing=north:
+              appearance: north
+            facing=south:
+              appearance: south
+            facing=east:
+              appearance: east
+            facing=west:
+              appearance: west
+  chotenfuns:cargo_mesh:
+    data:
+      item_name: <!i><#6fb3b0>网状传输器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_mesh
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_chain:
+    data:
+      item_name: <!i><#6fb3b0>链式传输器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: chotenfuns:block/cargo_arrow
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_chain
+        states:
+          properties:
+            facing:
+              type: 6-direction
+              default: north
+          appearances:
+            north:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+            east:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                y: 90
+            south:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                y: 180
+            west:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                y: 270
+            up:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                x: 270
+            down:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                x: 90
+          variants:
+            facing=north:
+              appearance: north
+            facing=east:
+              appearance: east
+            facing=south:
+              appearance: south
+            facing=west:
+              appearance: west
+            facing=up:
+              appearance: up
+            facing=down:
+              appearance: down
+  chotenfuns:cargo_coordinate:
+    data:
+      item_name: <!i><#6fb3b0>坐标传输器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: chotenfuns:block/cargo_arrow
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_coordinate
+        states:
+          properties:
+            facing:
+              type: 6-direction
+              default: north
+          appearances:
+            north:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+            east:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                y: 90
+            south:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                y: 180
+            west:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                y: 270
+            up:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                x: 270
+            down:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                x: 90
+          variants:
+            facing=north:
+              appearance: north
+            facing=east:
+              appearance: east
+            facing=south:
+              appearance: south
+            facing=west:
+              appearance: west
+            facing=up:
+              appearance: up
+            facing=down:
+              appearance: down
+  chotenfuns:cargo_wireless_tx:
+    data:
+      item_name: <!i><#6fb3b0>物流无线发射器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_wireless_tx
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_wireless_rx:
+    data:
+      item_name: <!i><#6fb3b0>物流无线接收器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_wireless_rx
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_advanced_point:
+    data:
+      item_name: <!i><#6fb3b0>高级对点传输器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: chotenfuns:block/cargo_rod
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_advanced_point
+        states:
+          properties:
+            facing:
+              type: 6-direction
+              default: north
+          appearances:
+            up:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+            down:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 180
+            north:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 90
+            south:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 270
+            east:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 90
+                y: 90
+            west:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 90
+                y: 270
+          variants:
+            facing=up:
+              appearance: up
+            facing=down:
+              appearance: down
+            facing=north:
+              appearance: north
+            facing=south:
+              appearance: south
+            facing=east:
+              appearance: east
+            facing=west:
+              appearance: west
+  chotenfuns:cargo_advanced_mesh:
+    data:
+      item_name: <!i><#6fb3b0>高级网状传输器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_advanced_mesh
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_advanced_chain:
+    data:
+      item_name: <!i><#6fb3b0>高级链式传输器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: chotenfuns:block/cargo_arrow
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_advanced_chain
+        states:
+          properties:
+            facing:
+              type: 6-direction
+              default: north
+          appearances:
+            north:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+            east:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                y: 90
+            south:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                y: 180
+            west:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                y: 270
+            up:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                x: 270
+            down:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                x: 90
+          variants:
+            facing=north:
+              appearance: north
+            facing=east:
+              appearance: east
+            facing=south:
+              appearance: south
+            facing=west:
+              appearance: west
+            facing=up:
+              appearance: up
+            facing=down:
+              appearance: down
+  chotenfuns:cargo_advanced_coordinate:
+    data:
+      item_name: <!i><#6fb3b0>高级坐标传输器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: chotenfuns:block/cargo_arrow
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_advanced_coordinate
+        states:
+          properties:
+            facing:
+              type: 6-direction
+              default: north
+          appearances:
+            north:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+            east:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                y: 90
+            south:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                y: 180
+            west:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                y: 270
+            up:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                x: 270
+            down:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_arrow
+                x: 90
+          variants:
+            facing=north:
+              appearance: north
+            facing=east:
+              appearance: east
+            facing=south:
+              appearance: south
+            facing=west:
+              appearance: west
+            facing=up:
+              appearance: up
+            facing=down:
+              appearance: down
+  chotenfuns:point_transport:
+    data:
+      item_name: <!i><#6fb3b0>对点传输器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: chotenfuns:block/cargo_rod
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_point_transport
+        states:
+          properties:
+            facing:
+              type: 6-direction
+              default: north
+          appearances:
+            up:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+            down:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 180
+            north:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 90
+            south:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 270
+            east:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 90
+                y: 90
+            west:
+              auto_state: solid
+              model:
+                path: chotenfuns:block/cargo_rod
+                x: 90
+                y: 270
+          variants:
+            facing=up:
+              appearance: up
+            facing=down:
+              appearance: down
+            facing=north:
+              appearance: north
+            facing=south:
+              appearance: south
+            facing=east:
+              appearance: east
+            facing=west:
+              appearance: west
+  chotenfuns:mesh_transport:
+    data:
+      item_name: <!i><#6fb3b0>网状传输器
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_mesh_transport
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_unit:
+    data:
+      item_name: <!i><#6fb3b0>物流储存单元
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_unit
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_unit_limited:
+    data:
+      item_name: <!i><#6fb3b0>物流储存单元-限制
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_unit_limited
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_unit_layered:
+    data:
+      item_name: <!i><#6fb3b0>物流储存单元-分层
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_unit_layered
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_unit_stacked:
+    data:
+      item_name: <!i><#6fb3b0>物流储存单元-堆叠
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_unit_stacked
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_unit_layered_limited:
+    data:
+      item_name: <!i><#6fb3b0>物流储存单元-分层限制
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_unit_layered_limited
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_unit_layered_stacked:
+    data:
+      item_name: <!i><#6fb3b0>物流储存单元-分层堆叠
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_unit_layered_stacked
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_unit_limited_stacked:
+    data:
+      item_name: <!i><#6fb3b0>物流储存单元-限制堆叠
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_unit_limited_stacked
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+  chotenfuns:cargo_unit_layered_limited_stacked:
+    data:
+      item_name: <!i><#6fb3b0>物流储存单元-分层限制堆叠
+      lore:
+      - <!i><gray>右键打开 · 物流网络需要一个中枢
+    model: minecraft:block/barrel
+    behavior:
+      type: block_item
+      block:
+        loot:
+          template: default:loot_table/self
+        settings:
+          hardness: 3
+          resistance: 5
+          tags:
+          - minecraft:mineable/pickaxe
+          push_reaction: immoveable
+        behavior:
+          type: chotenfun:cargo
+          cargo: cargo_unit_layered_limited_stacked
+        state:
+          auto_state: solid
+          model:
+            path: minecraft:block/barrel
+recipes:
+  chotenfuns:cargo_hub:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:lodestone
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_hub
+      count: 1
+  chotenfuns:cargo_bridge:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:chain
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_bridge
+      count: 1
+  chotenfuns:cargo_injector:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:hopper
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_injector
+      count: 1
+  chotenfuns:cargo_terminal:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:compass
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_terminal
+      count: 1
+  chotenfuns:cargo_crafting_terminal:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:crafting_table
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_crafting_terminal
+      count: 1
+  chotenfuns:cargo_recipe_encoder:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:cartography_table
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_recipe_encoder
+      count: 1
+  chotenfuns:cargo_auto_crafter:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:crafter
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_auto_crafter
+      count: 1
+  chotenfuns:cargo_auto_crafter_reserve:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:comparator
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_auto_crafter_reserve
+      count: 1
+  chotenfuns:cargo_destroyer:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:lava_bucket
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_destroyer
+      count: 1
+  chotenfuns:cargo_point_single:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:end_rod
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_point_single
+      count: 1
+  chotenfuns:cargo_point:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:piston
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_point
+      count: 1
+  chotenfuns:cargo_mesh:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:dropper
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_mesh
+      count: 1
+  chotenfuns:cargo_chain:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:observer
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_chain
+      count: 1
+  chotenfuns:cargo_coordinate:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:recovery_compass
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_coordinate
+      count: 1
+  chotenfuns:cargo_wireless_tx:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:ender_pearl
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_wireless_tx
+      count: 1
+  chotenfuns:cargo_wireless_rx:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:ender_eye
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_wireless_rx
+      count: 1
+  chotenfuns:cargo_advanced_point:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:gold_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:piston
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_advanced_point
+      count: 1
+  chotenfuns:cargo_advanced_mesh:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:gold_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:dropper
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_advanced_mesh
+      count: 1
+  chotenfuns:cargo_advanced_chain:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:gold_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:observer
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_advanced_chain
+      count: 1
+  chotenfuns:cargo_advanced_coordinate:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:gold_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:recovery_compass
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_advanced_coordinate
+      count: 1
+  chotenfuns:point_transport:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:copper_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:piston
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:point_transport
+      count: 1
+  chotenfuns:mesh_transport:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:copper_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:dropper
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:mesh_transport
+      count: 1
+  chotenfuns:cargo_unit:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:ender_pearl
+      C: minecraft:redstone
+      D: minecraft:chest
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_unit
+      count: 1
+  chotenfuns:cargo_unit_limited:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:comparator
+      C: minecraft:redstone
+      D: chotenfuns:cargo_unit
+      E: minecraft:chest
+    result:
+      id: chotenfuns:cargo_unit_limited
+      count: 1
+  chotenfuns:cargo_unit_layered:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:glass
+      C: minecraft:redstone
+      D: chotenfuns:cargo_unit
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_unit_layered
+      count: 1
+  chotenfuns:cargo_unit_stacked:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:glass
+      C: minecraft:slime_ball
+      D: chotenfuns:cargo_unit
+      E: minecraft:chest
+    result:
+      id: chotenfuns:cargo_unit_stacked
+      count: 1
+  chotenfuns:cargo_unit_layered_limited:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:comparator
+      C: minecraft:redstone
+      D: chotenfuns:cargo_unit
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_unit_layered_limited
+      count: 1
+  chotenfuns:cargo_unit_layered_stacked:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:glass
+      C: minecraft:slime_ball
+      D: chotenfuns:cargo_unit
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_unit_layered_stacked
+      count: 1
+  chotenfuns:cargo_unit_limited_stacked:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:comparator
+      C: minecraft:slime_ball
+      D: chotenfuns:cargo_unit
+      E: minecraft:chest
+    result:
+      id: chotenfuns:cargo_unit_limited_stacked
+      count: 1
+  chotenfuns:cargo_unit_layered_limited_stacked:
+    type: shaped
+    pattern:
+    - ABA
+    - CDC
+    - AEA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:comparator
+      C: minecraft:slime_ball
+      D: chotenfuns:cargo_unit
+      E: minecraft:hopper
+    result:
+      id: chotenfuns:cargo_unit_layered_limited_stacked
+      count: 1

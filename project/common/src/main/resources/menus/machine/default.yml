@@ -4,7 +4,8 @@
 #  菜单 id: machine
 #
 #  每台机器可以在 machines/*.yml 里用 `ui.menu: <id>` 指定自己的菜单,
-#  没指定就用本文件 (id: machine)。
+#  没指定时使用本文件的外观模板, 位置跟随机器的 ui.layout。
+#  显式 ui.menu 指定的菜单才使用菜单文件中的图标位置。
 #
 #  ## 槽位角色
 #    machine-slot         机器容器槽 (可放入/取出; 具体是输入还是输出由机器
@@ -19,10 +20,11 @@
 #
 #  ## 重要
 #  机器容器槽的位置**仍然由机器自己的 `ui.layout` 决定** (那才对应真实库存)。
-#  本菜单只负责:
-#    1) 动态图标 (进度/能量/状态/信息/按钮) 放在哪一格;
-#    2) 所有图标的外观 (material / item-model / name / lore);
-#    3) 装饰边框。
+#  所有机器库存与菜单统一 54 格; 容器位置来自机器的 `ui.layout`。
+#  全局默认皮肤只提供外观; 显式 ui.menu 还可指定:
+#    1) 动态图标 (进度/能量/状态/信息/按钮) 的位置 (不能覆盖容器槽);
+#    2) 静态装饰。
+#  所有图标的外观 (material / item-model / name / lore) 由 items 提供。
 #  没有声明的格子会按机器布局自动铺装饰, 因此删掉 layout 也不会坏。
 #
 #  ## 占位符 (name/lore/title 里都能用)
@@ -37,7 +39,7 @@
 
 id: machine
 type: chest
-# 行数跟随机器自己的 ui.rows (6 行是多数机器的默认值)
+#  机器菜单固定为 6 行 (54 格)。
 rows: 6
 title: "<#6d6d76>%machine-type-name% <#6fb3b0>%machine% <#4f4f56>(%status-name%)"
 
@@ -48,6 +50,7 @@ items:
 
   # ---- 装饰 -------------------------------------------------------- //
   border:
+    item-model: "kangelicon:gui/chotenfun/panel"
     material: material:black_stained_glass_pane
     name: " "
 
@@ -55,6 +58,7 @@ items:
   # `progress-running` / `progress-off` / `progress-idle` 按状态自动切换,
   # 只写 `progress` 则三态共用一套外观 (只换材质时最省事)。
   progress-running:
+    item-model: "kangelicon:gui/chotenfun/progress"
     material: material:lime_stained_glass_pane
     name: "<#7fa87a>进度 <#e4e4e8>%progress%%"
     lore:
@@ -64,10 +68,12 @@ items:
       - ""
       - "<#6d6d76>产出速率: <#7fa87a>%production%/t"
   progress-off:
+    item-model: "kangelicon:gui/chotenfun/disabled"
     material: material:gray_dye
     name: "<#6d6d76>已停机"
     lore: ["<#4f4f56>红石信号 / 手动暂停中"]
   progress-idle:
+    item-model: "kangelicon:gui/chotenfun/progress"
     material: material:clock
     name: "<#9a9aa2>等待中 <#e4e4e8>%progress%%"
     lore:
@@ -76,6 +82,7 @@ items:
 
   # ---- 能量 -------------------------------------------------------- //
   energy:
+    item-model: "kangelicon:gui/chotenfun/energy"
     material: material:lightning_rod
     name: "<#d6c68a>能量 <#e4e4e8>%energy%<#6d6d76> / %max-energy%"
     lore:
@@ -89,33 +96,39 @@ items:
   # `status-<状态 key>` 可以给每种状态单独配色:
   #   idle / running / no-power / no-input / output-full / blocked / error
   status:
+    item-model: "kangelicon:gui/chotenfun/status_idle"
     material: material:paper
     name: "<#e4e4e8>状态: %state-icon% %status-name%"
     lore:
       - "<#6d6d76>红石: <#9a9aa2>%redstone%"
       - "<#6d6d76>空闲: <#9a9aa2>%idle% t"
   status-running:
+    item-model: "kangelicon:gui/chotenfun/status_running"
     material: material:green_stained_glass_pane
     name: "<#7fa87a>%state-icon% 运行中"
     lore:
       - "<#9a9aa2>%progress-bar%"
       - "<#6d6d76>剩余 <#9a9aa2>%time%s"
   status-no-power:
+    item-model: "kangelicon:gui/chotenfun/status_no_power"
     material: material:red_stained_glass_pane
     name: "<#c4797a>%state-icon% 缺能量"
     lore:
       - "<#9a9aa2>%energy% <#6d6d76>/ %max-energy%"
       - "<#6d6d76>请检查发电与电网连接"
   status-output-full:
+    item-model: "kangelicon:gui/chotenfun/status_output_full"
     material: material:blue_stained_glass_pane
     name: "<#6fb3b0>%state-icon% 输出已满"
     lore: ["<#6d6d76>取出产物后自动继续"]
   status-blocked:
+    item-model: "kangelicon:gui/chotenfun/status_blocked"
     material: material:brown_stained_glass_pane
     name: "<#c2a06a>%state-icon% 堵塞"
 
   # ---- 信息面板 ---------------------------------------------------- //
   info:
+    item-model: "kangelicon:gui/chotenfun/info"
     material: material:book
     name: "<#6fb3b0>%machine%"
     lore:
@@ -129,24 +142,29 @@ items:
 
   # ---- 按钮 -------------------------------------------------------- //
   pause-running:
+    item-model: "kangelicon:gui/chotenfun/pause"
     material: material:lever
     name: "<#7fa87a>运行中 <#6d6d76>(点击暂停)"
     lore: ["<#9a9aa2>暂停后机器停止加工与待机消耗"]
   pause-paused:
+    item-model: "kangelicon:gui/chotenfun/play"
     material: material:redstone_torch
     name: "<#c4797a>已暂停 <#6d6d76>(点击继续)"
     lore: ["<#9a9aa2>点击恢复运行"]
 
   redstone:
+    item-model: "kangelicon:gui/chotenfun/redstone"
     material: material:repeater
     name: "<#c2a06a>红石模式: <#e4e4e8>%redstone%"
     lore: ["<#9a9aa2>点击切换 <#6d6d76>忽略 / 有信号 / 无信号"]
 
   auto-output-on:
+    item-model: "kangelicon:gui/chotenfun/output_on"
     material: material:hopper
     name: "<#7fa87a>自动输出: <#e4e4e8>开"
     lore: ["<#9a9aa2>点击关闭"]
   auto-output-off:
+    item-model: "kangelicon:gui/chotenfun/output_off"
     material: material:hopper
     name: "<#6d6d76>自动输出: <#e4e4e8>关"
     lore: ["<#6d6d76>物流网络接入后生效", "<#9a9aa2>点击开启"]

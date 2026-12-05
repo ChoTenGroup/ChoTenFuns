@@ -93,13 +93,10 @@ object MachineMenus {
         }
         val slots = MachineDefinitionRegistry.slotMap(def)
         val menu = resolveMenu(def)
-        val rows = menu?.resolvedRows ?: def.ui.rows.coerceIn(1, 6)
+        val rows = MachineMenuLayout.ROWS
 
-        // 动态图标的槽位定位: 菜单文件优先; 菜单里没有该角色时回退到机器定义里的 ui 字符
-        fun slotOf(role: MenuSlotRole, fallbackChar: Char?): Int? {
-            menu?.firstSlotOfRole(role)?.takeIf { it >= 0 }?.let { return it }
-            return fallbackChar?.let { slots.charToSlot[it] }
-        }
+        fun slotOf(role: MenuSlotRole, fallbackChar: Char?): Int? =
+            MachineMenuLayout.iconSlot(def, slots, menu, role, fallbackChar)
 
         val progressSlot = slotOf(MenuSlotRole.MACHINE_PROGRESS, def.ui.progressChar)
         val energySlot = slotOf(MenuSlotRole.MACHINE_ENERGY, def.ui.energyChar)
@@ -121,6 +118,7 @@ object MachineMenus {
 
         player.openMenu<Chest>(title) {
             rows(rows)
+            handLocked(false)
             onBuild { _, inv ->
                 // 注册放这里: openMenu 构建视图成功才登记, 失败不残留
                 // 玩家 -> 机器映射 (否则刷新任务会往任意打开的界面里写图标)。
@@ -139,31 +137,33 @@ object MachineMenus {
                     if (!slots.isKnownSlot(i)) inv.setItem(i, decoration)
                 }
                 // 菜单文件声明的静态图标 (纯展示)
-                paintStaticIcons(inv, menu, slots, placeholders)
+                paintStaticIcons(inv, menu.takeIf { MachineMenuLayout.usesMenuLayout(def) }, slots, placeholders)
                 // 动态图标 (统一走 refresh: 内含越界防护)
                 refresh(inv, machine, def, slots, menu, progressSlot, energySlot, statusSlot, infoSlot, pauseSlot, redstoneSlot, autoSlot)
             }
-            onClick(lock = true) { event ->
-                // 拖拽一律取消 (最前置, 早于任何槽位判定)。
-                //
-                // TabooLib 的 ClickListener.onDrag 会把 DRAG 事件回调进本 onClick
-                // (lock=true 已先行 setCancelled(true)), 而 InventoryDragEvent 是多槽
-                // 事件: rawSlots 可同时包含机器槽与玩家背包槽。下面 else 分支的
-                // `slot == null || event.clickType != ClickType.CLICK` 会把它取消,
-                // 但这里显式兜底一次, 不依赖该分支的所有前提 (例如 rawSlot 越界时
-                // 第 103 行会直接 return@onClick —— 那一步**不会**取消任何东西),
-                // 避免任何漏网路径让 Bukkit 真实结算整次拖拽: 视图产物进背包而
-                // 控制器那份仍在 -> 刷物品。
+            onClick(lock = false) { event ->
+                // 保留其他监听器的取消结果; 机器库存只支持逐槽左键回写。
+                if (event.isCancelled) return@onClick
+                // 拖拽可能同时改动多个槽位, 当前逐槽同步机制不放行拖拽。
                 if (event.clickType == taboolib.module.ui.ClickType.DRAG) {
                     event.isCancelled = true
                     return@onClick
                 }
                 val rawSlot = event.rawSlot
-                if (rawSlot < 0 || rawSlot >= event.inventory.size) {
-                    // 越界 (reload 缩行等): 必须取消, 直接 return 会放行结算
+                val click = event.clickEventOrNull()
+                if (rawSlot >= event.inventory.size) {
+                    // 允许玩家在下方背包拿起/整理物品; 禁止会影响顶层库存的批量操作。
+                    event.isCancelled = click == null ||
+                        (click.click != org.bukkit.event.inventory.ClickType.LEFT &&
+                            click.click != org.bukkit.event.inventory.ClickType.RIGHT)
+                    return@onClick
+                }
+                if (rawSlot < 0) {
                     event.isCancelled = true
                     return@onClick
                 }
+                // 顶层默认锁定; 只有通过规则的容器单击才放行。
+                event.isCancelled = true
                 // 按钮处理
                 when (rawSlot) {
                     pauseSlot -> {
@@ -185,9 +185,6 @@ object MachineMenus {
                     else -> {
                         // 槽位规则: 非容器格禁止点击; 拖拽/双击等危险动作一律取消
                         val slot = slots.slotAt(rawSlot)
-                        val click = event.clickEventOrNull()
-                        // TabooLib lock=true 在回调前已 setCancelled(true):
-                        // 放行的合法单击必须显式 setCancelled(false), 否则点击永远被回滚。
                         when {
                             slot == null || event.clickType != taboolib.module.ui.ClickType.CLICK ->
                                 event.isCancelled = true
@@ -528,8 +525,7 @@ object MachineMenus {
                     mirrorFromMachine(openInv, machine, slots)
                     val menu = resolveMenu(def)
                     fun slotOf(role: MenuSlotRole, fallbackChar: Char?): Int? =
-                        menu?.firstSlotOfRole(role)?.takeIf { it >= 0 }
-                            ?: fallbackChar?.let { slots.charToSlot[it] }
+                        MachineMenuLayout.iconSlot(def, slots, menu, role, fallbackChar)
                     refresh(openInv, machine, def, slots, menu,
                         slotOf(MenuSlotRole.MACHINE_PROGRESS, def.ui.progressChar),
                         slotOf(MenuSlotRole.MACHINE_ENERGY, def.ui.energyChar),
@@ -881,7 +877,13 @@ object MachineMenus {
             name = fallbackName,
             lore = fallbackLore,
         )
-        return MenuItemFactory.build(template, placeholders)
+        val stateId = stateSuffix?.let { "$templateKey-$it" } ?: templateKey
+        val model = io.github.zzzyyylllty.chotenfun.menu.UiIcons.forTemplate(stateId)
+        val styled = if (model != null && (template.itemModel.isNullOrBlank() ||
+                template.itemModel.startsWith(io.github.zzzyyylllty.chotenfun.menu.UiIcons.PREFIX))) {
+            template.copy(itemModel = io.github.zzzyyylllty.chotenfun.menu.UiIcons.model(model))
+        } else template
+        return MenuItemFactory.build(styled, placeholders)
     }
 
     /** 机器占位符表 (`%key%` -> value), 供 [MenuItemFactory] 展开。 */

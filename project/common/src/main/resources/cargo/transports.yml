@@ -35,7 +35,7 @@ cargo_chain:
   cargo-type: chain
   params:
     rate: 64
-    facing: north
+    facing: block
     energy-per-item: 1
 
 # 坐标传输器: 目标坐标记名
@@ -50,7 +50,7 @@ cargo_wireless_tx:
   cargo-type: wireless_tx
   params:
     rate: 64
-    facing: north
+    facing: block
     energy-per-item: 2
 
 # 无线传输器·接收端
@@ -58,3 +58,35 @@ cargo_wireless_rx:
   cargo-type: wireless_rx
   # 接收端无参数: 速率/计费由发送端决定; 投递到接收器相邻的容器
   # 配对: 配置器潜行+右键接收器复制频道, 再右键发送端粘贴
+
+cargo_advanced_point:
+  cargo-type: advanced_point
+  node-type: access
+  params:
+    energy-per-item: 1
+
+cargo_advanced_mesh:
+  cargo-type: advanced_mesh
+  node-type: access
+  params:
+    energy-per-item: 1
+
+cargo_advanced_chain:
+  cargo-type: advanced_chain
+  node-type: access
+  params:
+    energy-per-item: 1
+
+cargo_advanced_coordinate:
+  cargo-type: advanced_coordinate
+  node-type: access
+  params:
+    energy-per-item: 2
+
+# 历史 CE 方块 id 的兼容定义。
+cargo_point_transport:
+  cargo-type: point
+  node-type: access
+cargo_mesh_transport:
+  cargo-type: mesh
+  node-type: access

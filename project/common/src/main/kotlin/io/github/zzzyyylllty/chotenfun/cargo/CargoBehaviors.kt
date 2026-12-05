@@ -76,8 +76,15 @@ class CargoUnitStorage(
 
     override fun isOnline(): Boolean = inventoryOf() != null
 
-    private fun inputSlots(): IntRange = if (variant.layered) 0..26 else 0..53
-    private fun outputSlots(): IntRange = if (variant.layered) 27..53 else 0..53
+    internal fun inputSlots(): IntRange = if (variant.layered) 0..26 else 0..53
+    internal fun outputSlots(): IntRange = if (variant.layered) 27..53 else 0..53
+
+    internal fun insertionSlots(sample: ItemStack, slots: IntRange = inputSlots()): List<Int> {
+        if (!variant.limited) return slots.toList()
+        val inv = inventoryOf() ?: return emptyList()
+        val existing = slots.firstOrNull { inv.getItem(it)?.isSimilar(sample) == true }
+        return listOfNotNull(existing ?: slots.firstOrNull { inv.getItem(it)?.isCargoAir() != false })
+    }
 
     override fun insert(key: String, amount: Int): Int {
         val inv = inventoryOf() ?: return 0
@@ -85,42 +92,31 @@ class CargoUnitStorage(
         val sample = CargoTransfer.buildItem(key, 1) ?: return 0
         val maxStack = sample.maxStackSize
         var remaining = amount
-        // 同类堆叠优先
-        for (i in inputSlots()) {
-            if (remaining <= 0) break
-            val cur = inv.getItem(i) ?: continue
-            if (cur.type.isAir) continue
-            if (CargoTransfer.itemKeyOf(cur) != key) continue
-            // 只与"完全同款"的堆合并 (同 VanillaContainerStorage.insert):
-            // 否则按 key 重建的裸物品会被并进带 meta 的堆, 玩家资产静默降级
-            if (cur.itemMeta != null && !cur.isSimilar(sample)) continue
-            val room = maxStack - cur.amount
-            if (room <= 0) continue
-            val put = minOf(room, remaining)
-            cur.amount += put
-            remaining -= put
+        val candidates = inputSlots()
+        if (variant.limited) {
+            val existing = candidates.firstOrNull { inv.getItem(it)?.isSimilar(sample) == true }
+            val slot = existing ?: candidates.firstOrNull { inv.getItem(it)?.isCargoAir() != false } ?: return 0
+            return fill(inv, slot, sample, remaining)
         }
-        // 空槽新建 (限制变体: 同类已有槽满后不再开新槽)
-        if (!(variant.limited && hasAnyOf(inv, key))) {
-            for (i in inputSlots()) {
-                if (remaining <= 0) break
-                val cur = inv.getItem(i)
-                if (cur != null && !cur.type.isAir) continue
-                val put = minOf(maxStack, remaining)
-                inv.setItem(i, CargoTransfer.buildItem(key, put))
-                remaining -= put
-            }
+        for (i in candidates) {
+            if (remaining == 0) break
+            if (inv.getItem(i)?.isSimilar(sample) == true) remaining -= fill(inv, i, sample, remaining)
+        }
+        for (i in candidates) {
+            if (remaining == 0) break
+            if (inv.getItem(i)?.type?.isAir != false) remaining -= fill(inv, i, sample, remaining)
         }
         return amount - remaining
     }
 
-    private fun hasAnyOf(inv: Inventory, key: String): Boolean {
-        for (i in inputSlots()) {
-            val cur = inv.getItem(i) ?: continue
-            if (!cur.type.isAir && CargoTransfer.itemKeyOf(cur) == key) return true
-        }
-        return false
+    private fun fill(inv: Inventory, slot: Int, sample: ItemStack, amount: Int): Int {
+        val existing = inv.getItem(slot)?.takeUnless { it.type.isAir }?.amount ?: 0
+        val accepted = minOf(amount, (sample.maxStackSize - existing).coerceAtLeast(0))
+        if (accepted > 0) inv.setItem(slot, sample.clone().also { it.amount = existing + accepted })
+        return accepted
     }
+
+    override fun backingInventory() = inventoryOf()
 
     override fun extract(filter: String?, amount: Int): Pair<String, Int>? {
         val inv = inventoryOf() ?: return null
@@ -149,39 +145,20 @@ class CargoUnitStorage(
         return false
     }
 
-    /**
-     * 退回物品 (CargoTransfer 回退用)。
-     *
-     * 分层变体的输入区 (0..26) 与输出区 (27..53) 是分离的, 正常 insert 只写输入区;
-     * 若"取出后回退"仍写输入区, 输入区满时物品会永久丢失。这里重写为:
-     * 优先按正常 insert 语义写入输入区, 剩余部分再尝试写回**输出区**
-     * (退回的物品本就来自输出区, 放回去是安全的)。
-     */
+    /** 退货写回可抽取分区，绕过仅用于外部输入的限槽规则。 */
     override fun refundInsert(key: String, amount: Int): Int {
         if (amount <= 0) return 0
-        val accepted = insert(key, amount)
-        var remaining = amount - accepted
-        if (remaining <= 0 || !variant.layered) return accepted
-        val inv = inventoryOf() ?: return accepted
-        val sample = CargoTransfer.buildItem(key, 1) ?: return accepted
-        val maxStack = sample.maxStackSize
+        val inv = inventoryOf() ?: return 0
+        val sample = CargoTransfer.buildItem(key, 1) ?: return 0
+        var left = amount
         for (i in outputSlots()) {
-            if (remaining <= 0) break
-            val cur = inv.getItem(i)
-            if (cur == null || cur.type.isAir) {
-                val put = minOf(maxStack, remaining)
-                inv.setItem(i, CargoTransfer.buildItem(key, put))
-                remaining -= put
-                continue
+            if (left <= 0) break
+            val current = inv.getItem(i)
+            if (current == null || current.isCargoAir() || current.isSimilar(sample)) {
+                left -= fill(inv, i, sample, left)
             }
-            if (CargoTransfer.itemKeyOf(cur) != key || !cur.isSimilar(sample)) continue
-            val room = maxStack - cur.amount
-            if (room <= 0) continue
-            val put = minOf(room, remaining)
-            cur.amount += put
-            remaining -= put
         }
-        return amount - remaining
+        return amount - left
     }
 
     override fun countOf(key: String): Int {
@@ -207,31 +184,6 @@ class CargoUnitStorage(
             totals[key] = (totals[key] ?: 0) + cur.amount
         }
         return totals
-    }
-
-    /** 堆叠变体: 每 ChoTen tick 合并同类堆 (向前合并, 余数不摊)。 */
-    fun compact() {
-        if (!variant.stacking) return
-        val inv = inventoryOf() ?: return
-        val size = inv.size
-        for (i in 0 until size) {
-            val a = inv.getItem(i) ?: continue
-            if (a.type.isAir) continue
-            val keyA = CargoTransfer.itemKeyOf(a) ?: continue
-            for (j in i + 1 until size) {
-                val b = inv.getItem(j) ?: continue
-                if (b.type.isAir) continue
-                if (CargoTransfer.itemKeyOf(b) != keyA) continue
-                // key 相同不代表同款 (meta 可能不同): 只合并完全一致的堆
-                if (!a.isSimilar(b)) continue
-                val room = a.maxStackSize - a.amount
-                if (room <= 0) break
-                val moved = minOf(room, b.amount)
-                a.amount += moved
-                b.amount -= moved
-                if (b.amount <= 0) inv.setItem(j, null) else break
-            }
-        }
     }
 
     // --- 持久化 (控制器经行为委托; 数据在 chotenfun_cargo root 下) ---
@@ -268,11 +220,12 @@ class CargoUnitStorage(
             if (index < 0 || index >= inv.size || id.isEmpty() || count <= 0) continue
             // 优先 Paper 字节 (完整 meta), 失败/缺失回退 key+count
             val bytes = tag.getByteArray("paper")
-            val fromBytes = if (bytes.isNotEmpty()) {
-                runCatching { ItemStack.deserializeBytes(bytes) }.getOrNull()
-            } else null
-            val resolved = fromBytes ?: CargoTransfer.buildItem(id, count) ?: continue
-            if (fromBytes == null) resolved.amount = count.coerceIn(1, resolved.maxStackSize)
+            val resolved = restoreCargoItem(bytes,
+                decode = { ItemStack.deserializeBytes(it) },
+                fallback = { CargoTransfer.buildItem(id, count)?.also { stack ->
+                    stack.amount = count.coerceIn(1, stack.maxStackSize)
+                } },
+            ) ?: continue
             inv.setItem(index, resolved)
         }
     }
@@ -323,10 +276,14 @@ class CargoUnitBehavior(
         // 没有这一步, 存入输入区的物品永远取不出来 (输出区恒空 -> 死锁)。
         if (variant.layered) {
             promoteLayered(inv)
-            return
         }
         // 堆叠变体: 每 ChoTen tick 合并同类堆
-        if (variant.stacking) compactInventory(inv)
+        if (variant.stacking) {
+            if (variant.layered) {
+                compactInventory(inv, 0..26)
+                compactInventory(inv, 27..53)
+            } else compactInventory(inv, 0 until inv.size)
+        }
     }
 
     /** 分层单元: 把输入区最前面的物品挪进输出区空位/同类堆。 */
@@ -334,9 +291,7 @@ class CargoUnitBehavior(
         for (i in 0..26) {
             val src = inv.getItem(i) ?: continue
             if (src.type.isAir) continue
-            val sample = CargoTransfer.buildItem(CargoTransfer.itemKeyOf(src) ?: continue, 1) ?: continue
-            if (src.itemMeta != null && !src.isSimilar(sample)) continue
-            val maxStack = sample.maxStackSize
+            val maxStack = src.maxStackSize
             var amount = src.amount
             // 先并入输出区同类堆
             for (j in 27..53) {
@@ -355,23 +310,20 @@ class CargoUnitBehavior(
                 val dst = inv.getItem(j)
                 if (dst != null && !dst.type.isAir) continue
                 val put = minOf(maxStack, amount)
-                inv.setItem(j, CargoTransfer.buildItem(CargoTransfer.itemKeyOf(src)!!, put))
+                inv.setItem(j, src.clone().also { it.amount = put })
                 amount -= put
             }
             if (amount <= 0) inv.setItem(i, null) else src.amount = amount
         }
     }
 
-    private fun compactInventory(inv: Inventory) {
-        val size = inv.size
-        for (i in 0 until size) {
+    private fun compactInventory(inv: Inventory, slots: IntRange) {
+        for (i in slots) {
             val a = inv.getItem(i) ?: continue
             if (a.type.isAir) continue
-            val keyA = CargoTransfer.itemKeyOf(a) ?: continue
-            for (j in i + 1 until size) {
+            for (j in i + 1..slots.last) {
                 val b = inv.getItem(j) ?: continue
                 if (b.type.isAir) continue
-                if (CargoTransfer.itemKeyOf(b) != keyA) continue
                 // key 相同不代表同款 (meta 可能不同): 只合并完全一致的堆
                 if (!a.isSimilar(b)) continue
                 val room = a.maxStackSize - a.amount
@@ -527,6 +479,12 @@ class CargoInjectorStorage(private val injectorKey: CargoNodeKey) : CargoStorage
      * ([CargoStorage.transportable]) 恒为 true, 会把无法安全搬运的物品也对外宣称可搬运,
      * 因此这里必须显式判定: 该 key 必须能被 [CargoTransfer.buildItem] 无损重建。
      */
+    override fun refundInsert(key: String, amount: Int): Int {
+        val inv = attached() ?: return 0
+        val port = CargoPort(inv, ContainerSlots.extractSlots(inv).toList(), { emptyList() })
+        return CargoBufferStorage("refund", port).refundInsert(key, amount)
+    }
+
     override fun transportable(key: String): Boolean =
         CargoTransfer.buildItem(key, 1)?.let { CargoTransfer.isPlainStack(it) } ?: false
 
@@ -582,6 +540,7 @@ class CargoTerminalBehavior(
     nodeType: CargoNodeType,
     linkDistance: Int,
     section: ConfigSection?,
+    internal val crafting: Boolean = false,
 ) : CargoInteractiveBehavior(block, nodeType, linkDistance) {
 
     override fun onCargoTick(key: CargoNodeKey) {}
@@ -594,7 +553,10 @@ class CargoTerminalBehavior(
         }
         // UI 打开必须主线程; CE 回调在主线程, 保守 submit
         taboolib.common.platform.function.submit {
-            runCatching { CargoTerminalMenu.open(player, key) }
+            runCatching {
+                if (crafting) CargoSpecialMenus.crafting(player, key, false)
+                else CargoTerminalMenu.open(player, key)
+            }
                 .onFailure { taboolib.common.platform.function.warning("[ChoTenFuns] Failed to open cargo terminal: ${it.message}") }
         }
         return InteractionResult.SUCCESS_AND_CANCEL

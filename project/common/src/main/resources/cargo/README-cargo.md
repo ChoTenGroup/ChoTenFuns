@@ -1,143 +1,60 @@
-# ChoTenFuns 物流系统 (Cargo)
+# 自动化与物流使用说明
 
-物流方块本体同样是外部 CraftEngine 方块定义, 通过 behavior 接入。与机器/电力同一套
-基础设施: ChoTen tick 节拍 (`machine.ctick-interval`, 默认 10 MC 刻)、`MachineItemKeys`
-物品 key 解析、`PowerNodeBridge` 电网接入。
+物流节点定义位于 `cargo/`，CraftEngine 方块示例位于 JAR 内的 `craftengine/chotenfuns/`。
+将示例中的 `configuration/blocks/cargo.yml`、`configuration/items/cargo_tools.yml` 和
+`resourcepack/assets/chotenfuns/models/` 合并进现有 CE 资源包。不要同时加载两份同 ID 定义。
 
-## CE 方块接入
+## 网络与库存
 
-物流节点走 **YML 文件注册**: 插件首次启动把 `resources/cargo/*.yml` 释放到
-`dataFolder/cargo/`, 递归扫描 (支持文件夹嵌套; 每个文件根节点 = 一个物流节点,
-一个文件可声明多个); `/ctf reload` 全量重读, 删文件/删节点即注销。
-内置定义见 `core.yml` (中心/链接)、`units.yml` (单元)、`transports.yml` (传输)、
-`machines.yml` (加工)。
+- 每个网络恰好需要一个物流中枢；无中枢或多个中枢时冻结。
+- 连接桥扩展网络，注入器接入相邻已加载的原版容器。
+- 储存单元统一 54 格；分层单元的 0–26 为输入、27–53 为输出，按 CT 推进。
+- 限制单元对每种物品仅暴露首个同类槽；满槽不会继续选择后续同类槽。
+- 堆叠单元按完整物品属性向前合并；分层堆叠分别在两区合并。
+- 三种特性可以组合。所有库存都保存完整物品数据。
+- 传输和合成通过物流中枢连接的电网计费；`energy-per-item: 0` 可配置免费传输。
+- 远程解析只访问已加载世界和区块，不会主动加载区块。
 
-CE 方块用 `cargo: <节点id>` 引用定义, 定义里的类别决定行为类型与是否挂 ticker
-(纯拓扑/交互节点零节拍开销, 节约性能):
+## 传输器
 
-```yaml
-behavior:
-  type: chotenfun:cargo_hub   # 或 cargo_link / cargo_transport / cargo_storage / cargo_machine
-  cargo: cargo_hub            # 引用 dataFolder/cargo/ 里的节点 id
-```
+所有设置菜单为 54 格。对点、链式、坐标及其高级版方块使用 CE `facing: 6-direction`。
+放置时按放置方向定向，默认朝向设置 `block` 会读取 CE 状态，而不是底层原版材质。
 
-类别 → CE 行为类型 (`CargoCategory`):
+- 单格对点：反向抽取、正向输出，范围 1；普通对点范围 8。普通版固定 64 件、优先限制。
+- 对点检索：范围、相邻、继承。继承模式遇末地烛采用其朝向，并防止环路。
+- 网状：六方向初始均为 `none`；右键菜单逐方向设为 `input` 或 `output`。
+  锁链始终穿透；远程模式可继续检索并跳过同类节点。缓冲区输入 9 格、输出 9 格，
+  内部对应槽一对一搬运，固定最大 576 件/CT。只有输入或只有输出方向时可与网络储存交换。
+- 链式：收集沿朝向连续容器；无固定链长上限，遇未加载区块或无容器停止。
+  可选正序、倒序、随机、首尾循环、自身插入链首/链尾。零模式检查前方两格。
+  中断模式遇同类节点加入后停止，穿透模式跳过同类节点。
+- 坐标：本人使用记录仪潜行右键目标容器记录，再右键坐标传输器应用。
+  记录包含玩家 UUID；应用时检查身份和容器访问权限。无距离限制，可跨已加载世界；无模板过滤。
+- 高级版与基础版共用寻路算法，额外调整数量、共享/逐段预算、限制、两侧槽位范围/格数/顺序。
+  不要用高级输出范围向机器非标准槽位插入不适用的物品。
 
-| 类别 | 行为类型 | ticker | 适用 cargo-type |
-|---|---|---|---|
-| `hub` | `chotenfun:cargo_hub` | 不 tick | hub |
-| `link` | `chotenfun:cargo_link` | 不 tick | bridge / injector / terminal |
-| `transport` | `chotenfun:cargo_transport` | tick | point_single / point / mesh / chain / coordinate / wireless_tx / wireless_rx |
-| `storage` | `chotenfun:cargo_storage` | 仅 layered/stacked 变体 tick | unit |
-| `machine` | `chotenfun:cargo_machine` | tick | recipe_encoder / auto_crafter / auto_crafter_reserve / destroyer |
+菜单内的缓冲区左键直接操作真实库存；展示视图重新打开时刷新，点击总是以实时库存为准。
 
-`chotenfun:cargo` 保留为兼容入口: 按定义类别自动决定 tick, 且支持**内联参数**
-(不写 `cargo:` 引用, 直接铺字段)。定义文件字段:
+## 无线、蓝图和合成
 
-```yaml
-my_node:                     # 根节点 = 节点 id
-  cargo-type: point          # 行为实现类型 (可写 type)
-  node-type: access          # 可选, 省略从 cargo-type 推断
-  category: transport        # 可选, 省略从 cargo-type 推断
-  link-distance: 8           # 拓扑连接距离 (欧氏, 与电力同算法)
-  variant: layered           # 仅 unit 变体
-  params:                    # 透传参数段 (也可顶层平铺, params 优先)
-    rate: 64                 # 传输器: 每 ChoTen tick 传输件数
-    facing: north            # 朝向 (north/south/east/west/up/down)
-    filter: "material:iron_ore" # 传输器模板过滤 (省略 = 放行全部)
-    energy-per-item: 1       # 按传输计费 (B/件); 0 = 免电
-    energy-per-craft: 50     # 自动合成机每次合成计费 (B)
-    template: "material:dirt"# 清除器/编码器模板 (空 = 不工作)
-```
+- 无线接收器：配置器潜行右键复制频道，再普通右键发射器配对。
+- 发射器右键设置物品模板；空模板不发送。在两个不同且可用的物流网络之间传输匹配物品。
+- 配方生成器：九宫格是模板，点击背包物品复制到选中的格子，不消耗模板。
+  有有效配方时点击编码按钮，消耗背包一张 `chotenfuns:cargo_blueprint`，返回已编码蓝图。
+- 蓝图保存完整配方快照，不依赖重启后消失的内存 UUID 注册表。
+- 自动合成机：拿已编码蓝图右键安装；从网络凑齐材料并检查完整产出容量后合成。
+  产物、空桶等返还物都进入机内输出，外部物流可以抽走。失败时退回已抽材料。
+- 预留合成机：主产物只使用一个输出槽，无法再容纳下一次完整产出时停止。
+- 制造终端：在九宫格选模板，从网络材料合成到背包；背包必须容纳全部结果及容器返还。
+- 支持 Paper 工作台配方及无催化剂、非发电、非免费生成的机器配方。复杂插件自定义合成事件
+  仍需要在实际服务器联调，以其注册到 Paper 的配方行为为准。
 
-CE 方块内联覆写示例 (link-distance/variant/params 键可被方块段覆盖):
+## 工具与管理
 
-```yaml
-behavior:
-  type: chotenfun:cargo_transport
-  cargo: cargo_point
-  rate: 128                  # 覆写定义里的 rate
-```
+- 配置器：潜行右键复制方向/模板，普通右键同类型方块粘贴；无线配对有独立剪贴板。
+- 绘制器：右键切换节点工作粒子；节点成功搬运、合成、清除时显示。
+- 清除器：右键设置模板；每 CT 仅在有完整一组时销毁一组。清空模板即停止。
+- `/ctfcargo stats | net | mesh | recipe | wireless` 供管理员诊断。
 
-## cargo-type 一览 (plan/自动化与物流.md)
-
-| cargo-type | 功能 |
-|---|---|
-| `hub` | 物流中枢 (每网络恰好 1 个; 兼电力 consumer 计费入口) |
-| `bridge` | 物流连接桥 (扩展连接距离) |
-| `unit` | 物流储存单元 54 槽 (`variant` 决定变体) |
-| `injector` | 物流注入器 (接入相邻原版容器) |
-| `point_single` | 单格对点传输器 (范围 1, 64 件/轮硬编码) |
-| `point` | 对点传输器 (范围 8) |
-| `mesh` | 网状传输器 (网络↔相邻容器; 未配 facing 不工作; 输入优先+滞回防振荡) |
-| `chain` | 链式传输器 (沿朝向连续容器链, tail-first 逐段流动) |
-| `coordinate` | 坐标传输器 (NBT 目标; 跨世界; 无过滤) |
-| `wireless_tx` | 无线发射器 (模板匹配, NBT 频道) |
-| `wireless_rx` | 无线接收器 (频道登记) |
-| `recipe_encoder` | 物流配方生成器 (蓝图编码入口; GUI 后置) |
-| `auto_crafter` | 物流自动合成机 (蓝图配方, 网络凑材料) |
-| `auto_crafter_reserve` | 自动合成机-预留 (网络产物 ≥ 一组停机) |
-| `destroyer` | 物流清除器 (模板销毁; 空 = 不工作) |
-| `terminal` | 物流终端 (检索/存取 GUI; 右键打开) |
-
-## 网络规则 (与电力系统同构)
-
-- **拓扑**: 欧氏距离 ≤ min(两端 link-distance) 连边, 同连通分量 = 一个物流网;
-  并查集聚合, 独立心跳重算 (`cargo.recompute-period`, 默认 20 tick; 脏标记驱动,
-  与 `power.enabled` 解耦)。
-- **中枢资格**: 0 个 (`missing_hub`) 或 >1 个 (`hub_conflict`) 时网络冻结;
-  冻结网络的传输器/合成机全部停摆。
-- **计费**: 中枢方块在 onLoad 时注册为**电力 consumer**; 传输器搬运从
-  "来源节点所在物流网 → 中枢 → 电力网池" 扣电 (`energy-per-item` B/件)。
-  电力网断供/缺中枢/物流网冻结 → 停摆 (移动原子回退, 不丢物品)。
-- **节拍**: 全部物流逻辑按 ChoTen tick 推进; 仅 transport/machine 类别 (及
-  layered/stacked 储存单元) 挂 CE ticker, hub/link/plain 单元零节拍开销;
-  ticker 门控 (区块加载才在线), 主线程串行, 不重叠。
-
-## 单元变体语义
-
-| variant | 语义 |
-|---|---|
-| plain | 54 槽通用 |
-| layered | 前 27 槽只进, 后 27 槽只出 |
-| limited | 同类物品已有槽满后不再开新槽 |
-| stacked | 每 ChoTen tick 合并同类堆 (向前合并) |
-| 组合 | `layered_limited` / `layered_stacked` / `limited_stacked` / `layered_limited_stacked` |
-
-物品持久化: Paper `serializeAsBytes` (完整 meta), 失败回退 key+count。
-
-## 搬运原子性
-
-`CargoTransfer.move`: extract → 按件计费 (电费不足整批退回) → insert (拒收部分退回来源)。
-`AutoCrafter`: 材料凑齐 → 计费 (先查池量, 不够不抽) → 产出入网 (放不下全量退还,
-优先还原来源端点, 拒收部分散到其余端点) → 副产物尽力而为。
-
-## 后置 (第二阶段)
-
-- ~~检索/制造节点 GUI (终端)~~ 已实现 (`cargo-type: terminal`)
-- ~~机器 auto-output 钩子接线~~ 已实现 (面板开关 + 物流端点/相邻容器)
-
-## 第二阶段新增
-
-### 物流终端 (`cargo-type: terminal`)
-右键打开 GUI: 网络全部端点物品汇总 (存量降序); 左键取一组 / 右键取一件;
-Shift+点击背包物品存入网络; 45/53 格翻页。
-
-### 机器自动输出
-机器面板 auto-output 开关打开后, 待输出滞留自动尝试: 物流网络端点 → 相邻原版容器。
-全部失败保留滞留 (OUTPUT_FULL 不变)。
-
-### 工具物品 (chotenfuns: id)
-- `chotenfuns:cargo_configurator` 配置器: 潜行+右键复制 cargo 节点配置,
-  右键粘贴 (同类型: 连接距离/变体)。
-- `chotenfuns:cargo_painter` 绘制器: 右键切换节点粒子显示 (内存开关)。
-- `chotenfuns:cargo_recorder` 位置记录仪: 潜行+右键容器记录目标,
-  再普通右键坐标传输器写入目标 (跨世界)。
-
-### 网状传输器六方向角色
-- `/ctfcargo mesh` 查看; `/ctfcargo mesh <方向> <input|output|none>` 配置
-  (`all` = 全方向); NBT 持久化 (face-roles)。
-- input = 相邻容器→网络; output = 网络→相邻容器; none (默认) = 该向不工作。
-
-### 命令
-`/ctfcargo stats | net | mesh` (别名 /ctfc; 权限 chotenfuns.admin, 默认 OP)。
+重启加载插件和 CE 定义，并通过 CE 的资源包流程重新生成、发送资源包后测试外观。
+已有无朝向的旧方块需要重新放置，以生成新的六方向状态。

@@ -26,10 +26,12 @@ items:
       - "<#9a9aa2>分类: <#e4e4e8>%category%"
 
   recipe-type:
+    item-model: "kangelicon:gui/chotenfun/craft"
     material: material:crafting_table
     name: "<#e4e4e8>%recipe-type%"
 
   arrow:
+    item-model: "kangelicon:gui/chotenfun/next"
     material: material:spectral_arrow
     name: "<#6fb3b0>➜"
 
@@ -41,16 +43,19 @@ items:
     material: material:chest
 
   recipe-missing:
+    item-model: "kangelicon:gui/chotenfun/status_error"
     material: material:barrier
     name: "<#c4797a>暂无配方"
     lore: ["<#9a9aa2>该物品没有定义合成配方"]
 
   back:
+    item-model: "kangelicon:gui/chotenfun/back"
     material: material:oak_door
     name: "<#d6c68a>返回"
     lore: ["<#6d6d76>回到上一页"]
 
   close:
+    item-model: "kangelicon:gui/chotenfun/close"
     material: material:barrier
     name: "<#c4797a>关闭"
 

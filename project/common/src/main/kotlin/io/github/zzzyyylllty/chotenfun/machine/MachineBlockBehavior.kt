@@ -214,14 +214,8 @@ class MachineBlockEntityController(
 ) : BlockEntityController(blockEntity) {
 
     /** 机器库存 (Bukkit Inventory, holder 指回控制器)。 */
-    private val inventory: Inventory = Bukkit.createInventory(MachineInventoryHolder(), inventorySize(), " ")
+    private val inventory: Inventory = Bukkit.createInventory(MachineInventoryHolder(), MachineMenuLayout.SIZE, " ")
     private var live: MachineInstance? = null
-
-    private fun inventorySize(): Int {
-        val def = MachineDefinitionRegistry.find(behavior.machineId)
-        val rows = def?.ui?.rows?.coerceIn(1, 6) ?: 6
-        return rows * 9
-    }
 
     // --- 库存访问 ---
 
@@ -488,6 +482,7 @@ class MachineBlockEntityController(
         // 库存恢复: 优先 Paper 字节 (完整 meta), 失败/缺失回退 key+count
         val items = root.getList("items") ?: return
         // 存档槽位越界 (reload 缩行) 的物品不丢弃, 收集后掉落在方块位置
+        val layout = MachineDefinitionRegistry.find(behavior.machineId)?.let(MachineDefinitionRegistry::slotMap)
         val overflow = ArrayList<ItemStack>()
         for (i in 0 until items.size) {
             val tag = items.get(i) as? CompoundTag ?: continue
@@ -500,7 +495,7 @@ class MachineBlockEntityController(
                 ?: MachineItemKeys.build(id, count)
                 ?: continue
             stack.amount = count.coerceIn(1, stack.maxStackSize)
-            if (index >= inventory.size) {
+            if (index >= inventory.size || layout?.isKnownSlot(index) == false) {
                 overflow.add(stack)
             } else {
                 inventory.setItem(index, stack)
@@ -665,11 +660,17 @@ internal object BukkitMachineEnvironment : MachineEnvironment {
         val world = runCatching { Bukkit.getWorld(UUID.fromString(key.worldId)) }.getOrNull() ?: return null
         return runCatching {
             // 下界环境无天空光照 (维度有 CEILING), 直接 0。
-            if (world.environment == World.Environment.NETHER) return@runCatching 0.0
+            if (world.environment == World.Environment.NETHER) {
+                return@runCatching 0.0
+            }
             // 上方被任何方块遮挡 -> 无日照。
             val highest = world.getHighestBlockYAt(key.x, key.z)
-            if (highest > key.y) return@runCatching 0.0
-            val skyLight = world.getBlockAt(key.x, key.y, key.z).lightFromSky
+            if (highest > key.y) {
+                return@runCatching 0.0
+            }
+            // 读取机器上方一格的天空光照（机器方块本身是实心方块，内部光照为0）
+            val blockAbove = world.getBlockAt(key.x, key.y + 1, key.z)
+            val skyLight = blockAbove.lightFromSky
             (skyLight / 15.0).coerceIn(0.0, 1.0)
         }.getOrNull()
     }

@@ -27,7 +27,9 @@ enum class CargoNodeType {
             "bridge", "connector" -> BRIDGE
             "unit", "storage" -> UNIT
             "injector" -> INJECTOR
-            "access", "terminal" -> ACCESS
+            "access", "terminal", "crafting_terminal", "point", "point_single", "point_transporter", "point-transporter",
+            "mesh", "chain", "coordinate", "advanced_point", "advanced_mesh", "advanced_chain", "advanced_coordinate",
+            "wireless_tx", "wireless_rx", "recipe_encoder", "auto_crafter", "auto_crafter_reserve", "destroyer" -> ACCESS
             else -> null
         }
     }
@@ -106,7 +108,13 @@ class CargoNetwork(
 
     /** 网络内全部可用库存钩子 (单元 + 注入器), 供传输器寻仓。 */
     fun storages(): List<CargoStorage> = synchronized(this) {
-        nodes.values.mapNotNull { it.storage }.filter { it.isOnline() }
+        val inventories = mutableListOf<org.bukkit.inventory.Inventory>()
+        nodes.values.mapNotNull { it.storage }.filter { storage ->
+            val inv = storage.backingInventory()
+            storage.isOnline() && (inv == null || inventories.none { ContainerSlots.sameContainer(it, inv) }.also { fresh ->
+                if (fresh) inventories.add(inv)
+            })
+        }
     }
 
     override fun toString(): String = "CargoNetwork($identity, $nodeCount nodes, $reason)"
@@ -205,9 +213,24 @@ object CargoNetworkManager {
     val nodeCount: Int get() = synchronized(lock) { nodes.size }
     val networkCount: Int get() = synchronized(lock) { networks.size }
 
-    fun register(node: CargoNode) = synchronized(lock) { nodes[node.key] = node }
+    fun register(node: CargoNode) = synchronized(lock) {
+        nodes[node.key] = node
+        // Stop using a captured topology until the next rebuild, including hub additions.
+        networkByNode[node.key]?.let { old ->
+            old.nodes().forEach { member -> networkByNode.remove(member.key) }
+            old.nodes().forEach { member -> old.remove(member.key) }
+        }
+        Unit
+    }
 
-    fun unregister(key: CargoNodeKey) = synchronized(lock) { nodes.remove(key) }
+    fun unregister(key: CargoNodeKey) = synchronized(lock) {
+        val removed = nodes.remove(key)
+        networkByNode[key]?.let { old ->
+            old.nodes().forEach { member -> networkByNode.remove(member.key) }
+            old.nodes().forEach { member -> old.remove(member.key) }
+        }
+        removed
+    }
 
     fun get(key: CargoNodeKey): CargoNode? = synchronized(lock) { nodes[key] }
 

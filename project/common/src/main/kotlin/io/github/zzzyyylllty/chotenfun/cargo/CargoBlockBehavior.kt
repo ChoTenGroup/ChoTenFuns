@@ -51,7 +51,18 @@ abstract class CargoBlockBehavior protected constructor(
      * 是否需要 CE 方块实体 ticker (纯拓扑/交互节点 false -> 不挂 ticker, 节约性能)。
      * 由 [CargoFactory] 在构造后按类别设置 (行为是每方块定义单例, 一次性赋值)。
      */
+    internal val configurationType = blockDefinition.id().asString()
+
     internal var ticking: Boolean = true
+
+    override fun updateStateForPlacement(
+        context: net.momirealms.craftengine.core.world.context.BlockPlaceContext,
+        state: ImmutableBlockState,
+    ): ImmutableBlockState {
+        val property = state.getProperty<net.momirealms.craftengine.core.util.Direction>("facing") ?: return state
+        val direction = context.nearestLookingDirections.firstOrNull()?.opposite() ?: return state
+        return if (direction in property.possibleValues()) state.with(property, direction) else state
+    }
 
     companion object {
         const val TYPE = "chotenfun:cargo"
@@ -135,6 +146,7 @@ abstract class CargoBlockBehavior protected constructor(
     }
 
     internal fun notifyNodeUnloaded(key: CargoNodeKey) {
+        CargoRuntimeStatus.remove(key)
         linkOverrides.remove(key)
         onNodeUnloaded(key)
         ParticleToggle.remove(key)
@@ -142,6 +154,7 @@ abstract class CargoBlockBehavior protected constructor(
     }
 
     internal fun dispatchTick(key: CargoNodeKey) {
+        CargoRuntimeStatus.tick(key)
         io.github.zzzyyylllty.chotenfun.debug.DebugCore.transportCalls.incrementAndGet()
         if (io.github.zzzyyylllty.chotenfun.debug.DebugCore.tracing) {
             io.github.zzzyyylllty.chotenfun.debug.DebugCore.trace("cargo ${nodeType.name.lowercase()} tick @${key.x},${key.y},${key.z}")
@@ -194,19 +207,10 @@ abstract class CargoBlockBehavior protected constructor(
     protected open fun loadExtra(root: CompoundTag, key: CargoNodeKey) {}
 }
 
-/** Level -> Bukkit World 桥 (与电力行为同一约定: LevelProxy.getWorld)。 */
-internal object LevelWorldBridge {
-    fun world(level: Any): World? = when (level) {
-        is World -> level
-        else -> runCatching {
-            net.momirealms.craftengine.proxy.minecraft.world.level.LevelProxy.INSTANCE.getWorld(level) as World
-        }.getOrNull()
-    }
-}
-
+/** CE 的存储世界包装器不是 NMS Level；先解包平台世界，与机器控制器保持一致。 */
 internal fun blockEntityKey(entity: BlockEntity): CargoNodeKey? {
     val world = entity.world ?: return null
-    val bukkit = LevelWorldBridge.world(world) ?: return null
+    val bukkit = world.world.platformWorld() as? World ?: return null
     return CargoNodeKey(bukkit.uid.toString(), entity.pos.x(), entity.pos.y(), entity.pos.z())
 }
 
@@ -404,12 +408,12 @@ object CargoTransfer {
         energyPerItem: Long,
         sourceKey: CargoNodeKey,
     ): Int {
-        if (amount <= 0) return 0
+        if (amount <= 0 || from === to || ContainerSlots.sameContainer(from.backingInventory(), to.backingInventory())) return 0
         if (!from.isOnline() || !to.isOnline()) return 0
         // 预算前置: 只买得起 n 件就最多取 n 件。
         var wish = amount
         if (energyPerItem > 0) {
-            val affordable = (availableEnergy(sourceKey) / energyPerItem).toInt()
+            val affordable = (availableEnergy(sourceKey) / energyPerItem).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             if (affordable <= 0) return 0
             wish = minOf(amount, affordable)
         }
@@ -432,6 +436,7 @@ object CargoTransfer {
         // 否则电费只够付部分时, 未付部分已在 extract 时扣掉却既没送达也没退回 -> 物品凭空消失。
         val shortfall = gAmount - accepted
         if (shortfall > 0) refund(from, gKey, shortfall, "destination rejected or unpaid")
+        if (accepted > 0) ParticleToggle.work(sourceKey)
         io.github.zzzyyylllty.chotenfun.debug.DebugCore.transportItems.addAndGet(accepted.toLong())
         if (io.github.zzzyyylllty.chotenfun.debug.DebugCore.tracing) {
             io.github.zzzyyylllty.chotenfun.debug.DebugCore.trace(
@@ -487,35 +492,25 @@ object CargoTransfer {
         return ChoTenFun.powerGridEnergy.draw(powerNet.identity, amount)
     }
 
-    /** key -> ItemStack 构建桥 (复用机器解析, chotenfuns: 物品一致)。 */
-    fun buildItem(key: String, amount: Int): org.bukkit.inventory.ItemStack? =
-        MachineItemKeys.build(key, amount)
+    private const val EXACT = "stack64:"
 
-    /** ItemStack -> key (chotenfuns: 优先, 原版回退 material:)。 */
-    fun itemKeyOf(stack: org.bukkit.inventory.ItemStack): String? =
-        MachineItemKeys.keyOf(stack)
-
-    /**
-     * 该物品能否按 key 无损重建。
-     *
-     * 物流搬运按 key 重建 ItemStack, 会丢失附魔/改名/损伤/容器内容等 meta。
-     * 因此只放行"与原版模板完全一致"的物品; 带自定义 meta 的物品一律不参与
-     * 传输 (宁可不动, 也不把玩家资产静默降级成裸物品)。
-     */
-    fun isPlainStack(stack: org.bukkit.inventory.ItemStack): Boolean {
-        if (stack.type.isAir) return false
-        val key = itemKeyOf(stack) ?: return false
-        val template = buildItem(key, 1) ?: return false
-        // 模板本身是 ChoTenFuns 物品时, 其 meta 由定义决定, 属"无损"
-        return stack.isSimilar(template)
+    fun buildItem(key: String, amount: Int): org.bukkit.inventory.ItemStack? {
+        if (!key.startsWith(EXACT)) return MachineItemKeys.build(key, amount)
+        return runCatching {
+            org.bukkit.inventory.ItemStack.deserializeBytes(java.util.Base64.getDecoder().decode(key.substring(EXACT.length)))
+                .also { it.amount = amount }
+        }.getOrNull()
     }
 
-    /**
-     * 该 key 能否被 [buildItem] 无损重建。
-     *
-     * [isPlainStack] 需要一件**实际物品**, 而"按 key 投递"的上游 (机器自动输出、
-     * 终端分发) 手上只有 key。这里只判定 key 侧: 能否构建出模板。构建不出来的 key
-     * 一旦进入按 key 重建的通道就会变成裸物品或直接吞掉, 因此必须在入口拦下。
-     */
+    /** 可按注册模板重建的物品沿用旧 key，其他物品用完整的单件快照区分。 */
+    fun itemKeyOf(stack: org.bukkit.inventory.ItemStack): String? {
+        if (stack.type.isAir) return null
+        val id = MachineItemKeys.keyOf(stack)
+        if (id != null && MachineItemKeys.build(id, 1)?.isSimilar(stack) == true) return id
+        val single = stack.clone().also { it.amount = 1 }
+        return EXACT + java.util.Base64.getEncoder().encodeToString(single.serializeAsBytes())
+    }
+
+    fun isPlainStack(stack: org.bukkit.inventory.ItemStack): Boolean = !stack.type.isAir
     fun isRebuildable(key: String): Boolean = buildItem(key, 1) != null
 }

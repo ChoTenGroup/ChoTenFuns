@@ -1163,7 +1163,10 @@ object DebugCommands {
                 DebugCore.kv(sender, "所在物流网", "${network.identity.substringAfter(':')}" +
                     " (${network.nodeCount} 节点, 中枢×${network.hubCount}, ${network.reason})")
                 if (!network.isUsable) DebugCore.warn(sender, "物流网不可用 (${network.reason}) -> 传输停摆")
+                DebugCore.kv(sender, "中枢可用电量", "${io.github.zzzyyylllty.chotenfun.cargo.CargoTransfer.availableEnergy(key)} B")
+                DebugCore.line(sender, "<#6d6d76>物流由中枢统一接电，当前物流节点无需单独出现在电力拓扑")
             }
+            cargoBehaviorProbe(sender, key)
         }
 
         DebugCore.section(sender, "相邻容器")
@@ -1843,6 +1846,8 @@ object DebugCommands {
                 DebugCore.kv(sender, "网络", "${network.identity.substringAfter(':')}" +
                     " (${network.nodeCount} 节点, 中枢×${network.hubCount}, ${network.reason})")
                 DebugCore.kv(sender, "网络端点", network.storages().size)
+                DebugCore.kv(sender, "中枢可用电量", "${io.github.zzzyyylllty.chotenfun.cargo.CargoTransfer.availableEnergy(key)} B")
+                DebugCore.line(sender, "<#6d6d76>物流由中枢统一计费，其他物流节点无需单独接入电力拓扑")
                 if (!network.isUsable) DebugCore.warn(sender, "网络不可用 (${network.reason})")
             }
             // 各交互行为的 per-key 状态
@@ -1941,7 +1946,7 @@ object DebugCommands {
             DebugCore.fail(player, "准星方块不是坐标传输器 (先对准传输器, 再用坐标指定目标容器)")
             return
         }
-        behavior.setTarget(siteKey, targetKey)
+        behavior.setTarget(siteKey, targetKey, player.uniqueId)
         DebugCore.ok(player, "已设置目标: ${targetBlock.type.name} @ " +
             "${DebugCore.describe(targetBlock)} (${holder.inventory.size} 槽)")
         DebugCore.hint(player, "目标不同步落盘, 直到方块保存; /ctfdebug cargo target 可复查")

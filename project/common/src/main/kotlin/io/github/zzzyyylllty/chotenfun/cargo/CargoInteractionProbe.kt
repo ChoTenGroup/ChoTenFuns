@@ -41,6 +41,12 @@ object CargoInteractionProbe {
         }
 
         val behavior = CargoBlockBehaviorRegistry.behaviorAt(key) ?: return out
+        out.add("<#6fb3b0>物流执行: <#e4e4e8>${CargoRuntimeStatus.describe(key)}")
+        if (behavior is ConfigurableTransport) {
+            val settings = behavior.copySettings(key)
+            out.add("<#6fb3b0>传输设置: <#e4e4e8>" + settings.filterKeys { !it.startsWith("template-") }
+                .entries.joinToString(" ") { "${it.key}=${it.value}" })
+        }
         when (behavior) {
             is WirelessTransmitterBehavior -> {
                 val channel = behavior.channelOf(key)

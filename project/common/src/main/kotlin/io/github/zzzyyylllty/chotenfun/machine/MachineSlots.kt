@@ -149,6 +149,8 @@ class SlotMap private constructor(
             rows.forEachIndexed { rowIdx, line ->
                 line.take(9).forEachIndexed { colIdx, ch ->
                     val index = (rowOffset + rowIdx) * 9 + colIdx
+                    // 图标和按钮字符也需要定位, 但不因此成为可存放物品的槽位。
+                    charToSlot.putIfAbsent(ch, index)
                     val role = charRoles[ch]
                     if (role != null) {
                         slots += MachineSlot(
@@ -156,7 +158,6 @@ class SlotMap private constructor(
                             role = role,
                             filter = charFilters[ch] ?: emptyList()
                         )
-                        charToSlot[ch] = index
                     }
                 }
             }

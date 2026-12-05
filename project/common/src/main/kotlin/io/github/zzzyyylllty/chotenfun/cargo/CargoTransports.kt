@@ -85,7 +85,7 @@ internal object ContainerSlots {
             val holder = inv.holder
             when {
                 // 潜影盒不能装潜影盒 (原版规则)
-                holder is org.bukkit.block.ShulkerBox && key.contains("shulker_box") -> null
+                holder is org.bukkit.block.ShulkerBox && CargoTransfer.buildItem(key, 1)?.type?.name?.endsWith("SHULKER_BOX") == true -> null
                 // 合成器: 被禁用的槽位不可写入 (原版漏斗同规则)
                 holder is org.bukkit.block.Crafter ->
                     (0 until inv.size).filter { !runCatching { holder.isSlotDisabled(it) }.getOrDefault(false) }
@@ -192,6 +192,12 @@ class VanillaContainerStorage(private val key: CargoNodeKey) : CargoStorage {
         return null
     }
 
+    override fun refundInsert(key: String, amount: Int): Int {
+        val inv = attached() ?: return 0
+        val port = CargoPort(inv, ContainerSlots.extractSlots(inv).toList(), { emptyList() })
+        return CargoBufferStorage("refund", port).refundInsert(key, amount)
+    }
+
     override fun transportable(key: String): Boolean {
         val inv = attached() ?: return false
         for (i in ContainerSlots.extractSlots(inv)) {
@@ -235,293 +241,221 @@ class VanillaContainerStorage(private val key: CargoNodeKey) : CargoStorage {
     }
 }
 
-/**
- * 对点传输器: 输入取朝向**反向**容器, 输出送朝向容器; 有效范围 [range]
- * (沿朝向/反向 1..range 格内最近容器)。单格对点 = range 1; 对点 = range 8。
- */
-abstract class PointTransportBehavior(
-    block: BlockDefinition,
-    nodeType: CargoNodeType,
-    linkDistance: Int,
-    val config: TransportConfig,
-    /** 每 B/件 (按传输计费) */
-    val energyPerItem: Long,
-) : CargoBlockBehavior(block, nodeType, linkDistance) {
+private val pointOptions = listOf("source-search" to "输入检索", "target-search" to "输出检索").map { (id, label) ->
+    CargoOption(id, label, listOf("range", "adjacent", "inherit"))
+}
 
-    override fun onCargoTick(key: CargoNodeKey) {
-        val dir = CargoRouting.dirOf(config.facing)
-        // 输入: 反向最近容器; 输出: 朝向最近容器 (1..range 扫描)
-        var source: CargoStorage? = null
-        var target: CargoStorage? = null
-        for (s in 1..config.range) {
-            if (source == null) source = VanillaContainerStorage.at(CargoRouting.offset(key, dir, -s))
-            if (target == null) target = VanillaContainerStorage.at(CargoRouting.offset(key, dir, s))
-            if (source != null && target != null) break
+open class PointTransportBehavior(block: BlockDefinition, type: CargoNodeType, distance: Int,
+                                  section: ConfigSection?, private val range: Int, advanced: Boolean = false) :
+    ConfigurableTransport(block, type, distance, section, advanced) {
+    override val options get() = pointOptions
+    private val price = (section?.getLong("energy-per-item", 1L) ?: 1L).coerceAtLeast(0L)
+
+    private fun search(key: CargoNodeKey, input: Boolean): CargoPort? {
+        val mode = value(key, if (input) "source-search" else "target-search")
+        var dir = face(key).let { if (input) it.oppositeFace else it }
+        val span = if (mode == "adjacent") 1 else range
+        var left = span
+        var pos = key
+        val visited = hashSetOf(key)
+        while (left-- > 0) {
+            pos = pos.next(dir)
+            if (!visited.add(pos)) return null
+            val block = pos.block() ?: return null
+            CargoPort.at(pos)?.let { return it }
+            if (mode != "adjacent" && block.type == org.bukkit.Material.END_ROD) {
+                left = span
+                if (mode == "inherit") {
+                    val heading = (block.blockData as? org.bukkit.block.data.Directional)?.facing ?: return null
+                    dir = if (input) heading.oppositeFace else heading
+                }
+            }
         }
-        val src = source ?: return
-        val dst = target ?: return
-        CargoTransfer.move(src, dst, config.filter, config.rate, energyPerItem, key)
+        return null
+    }
+    override fun onCargoTick(key: CargoNodeKey) {
+        val source = search(key, true)
+        if (source == null) {
+            CargoRuntimeStatus.reason(key, "朝向 ${face(key).name.lowercase()}，反向 $range 格内未找到来源库存")
+            return
+        }
+        val target = search(key, false)
+        if (target == null) {
+            CargoRuntimeStatus.reason(key, "朝向 ${face(key).name.lowercase()}，正向 $range 格内未找到目标库存")
+            return
+        }
+        move(key, source, target, budget(key), price)
     }
 }
 
-/** 单格对点传输器: 范围 1, 64 件/轮, 全部硬编码默认。 */
-class PointTransportSingleBehavior(
-    block: BlockDefinition,
-    nodeType: CargoNodeType,
-    linkDistance: Int,
-    section: ConfigSection?,
-) : PointTransportBehavior(
-    block, nodeType, linkDistance,
-    TransportConfig.of(section, TransportConfig(rate = 64, range = 1)),
-    energyPerItem = section?.getLong("energy-per-item", 1L) ?: 1L,
-)
-
-/** 对点传输器: 范围 8。 */
-class PointTransportBehavior8(
-    block: BlockDefinition,
-    nodeType: CargoNodeType,
-    linkDistance: Int,
-    section: ConfigSection?,
-) : PointTransportBehavior(
-    block, nodeType, linkDistance,
-    TransportConfig.of(section, TransportConfig(rate = 64, range = 8)),
-    energyPerItem = section?.getLong("energy-per-item", 1L) ?: 1L,
-)
-
-/**
- * 网状传输器: 六方向逐向角色配置 (input/output/none)。
- *  - input: 相邻容器 -> 网络; output: 网络 -> 相邻容器; none (默认): 该向不工作;
- *  - 未配置任何方向 = 完全不工作 (plan 语义);
- *  - 576 件/ALL 上限; 角色配置 per-key 内存 + NBT 持久化。
- */
-class MeshTransportBehavior(
-    block: BlockDefinition,
-    nodeType: CargoNodeType,
-    linkDistance: Int,
-    section: ConfigSection?,
-) : CargoInteractiveBehavior(block, nodeType, linkDistance) {
-
-    private val rate = section?.getInt("rate", 576)?.coerceAtLeast(1) ?: 576
-    private val energyPerItem = section?.getLong("energy-per-item", 1L) ?: 1L
-    /** 首版 config 单值 (与 per-key 六向配置合并; config 优先级低)。 */
-    private val defaultFacing: String? = section?.getString("facing", "")?.takeIf { it.isNotBlank() }
-
-    /** 每方块位置 -> 六方向角色 (小写; 缺省 "none")。 */
-    private val faceRoles = ConcurrentHashMap<CargoNodeKey, MutableMap<String, String>>()
-
-    override fun onCargoTick(key: CargoNodeKey) {
-        val network = CargoNetworkManager.network(key) ?: return
-        if (!network.isUsable) return
-        val storages = network.storages()
-        if (storages.isEmpty()) return
-        val roles = rolesOf(key)
-        var worked = false
-        // 先处理所有 input 向
-        for ((face, role) in roles) {
-            if (role != "input") continue
-            val neighbor = VanillaContainerStorage.at(CargoRouting.offset(key, CargoRouting.dirOf(face), 1)) ?: continue
-            val neighborInv = neighbor.backingInventory()
-            for (target in storages) {
-                // 注入器也包着这个容器时会"取出再塞回原处", 白白扣电
-                if (ContainerSlots.sameContainer(neighborInv, target.backingInventory())) continue
-                if (CargoTransfer.move(neighbor, target, null, rate, energyPerItem, key) > 0) {
-                    worked = true
-                    break
-                }
-            }
-        }
-        if (worked) return
-        // output 向
-        for ((face, role) in roles) {
-            if (role != "output") continue
-            val neighbor = VanillaContainerStorage.at(CargoRouting.offset(key, CargoRouting.dirOf(face), 1)) ?: continue
-            val neighborInv = neighbor.backingInventory()
-            for (from in storages) {
-                if (ContainerSlots.sameContainer(neighborInv, from.backingInventory())) continue
-                if (CargoTransfer.move(from, neighbor, null, rate, energyPerItem, key) > 0) {
-                    worked = true
-                    break
-                }
-            }
-        }
+class MeshTransportBehavior(block: BlockDefinition, type: CargoNodeType, distance: Int,
+                            section: ConfigSection?, advanced: Boolean = false) :
+    ConfigurableTransport(block, type, distance, section, advanced, 18) {
+    companion object {
+        val FACES = directions
+        private val meshOptions = directions.map { CargoOption(it, "方向 " + it, listOf("none","input","output")) } +
+            CargoOption("search", "检索", listOf("adjacent","remote"))
     }
-
-    private fun rolesOf(key: CargoNodeKey): Map<String, String> {
-        // 显式配置过 (即使全 none) = 完全使用配置; 未配置才回退 config facing
-        val configured = faceRoles[key] ?: return defaultFacing?.let { mapOf(it.lowercase() to "input") } ?: emptyMap()
-        return configured
-    }
-
-    /** 菜单/命令设置某方向角色 (input/output/none)。@return 是否生效。 */
-    fun setFaceRole(key: CargoNodeKey, face: String, role: String): Boolean {
-        val f = face.lowercase()
-        if (f !in FACES) return false
-        val r = role.lowercase()
-        if (r !in listOf("input", "output", "none")) return false
-        val roles = faceRoles.computeIfAbsent(key) { ConcurrentHashMap() }
-        if (r == "none") roles.remove(f) else roles[f] = r
-        return true
-    }
-
-    fun faceRolesOf(key: CargoNodeKey): Map<String, String> = rolesOf(key)
-
-    override fun onUse(player: Player, key: CargoNodeKey, context: UseOnContext): InteractionResult {
-        val roles = rolesOf(key)
-        val summary = FACES.map { f -> "$f=${roles[f] ?: "none"}" }.joinToString(", ")
-        player.sendMessage("§7[物流] 网状传输器角色: $summary")
-        player.sendMessage("§7[物流] 用配置器菜单或 /ctfcargo mesh <方向> <input|output|none> 配置")
-        return InteractionResult.SUCCESS_AND_CANCEL
-    }
-
-    override fun onNodeLoaded(key: CargoNodeKey) {
-        CargoBlockBehaviorRegistry.registerMesh(key, this)
-    }
-
-    override fun onNodeUnloaded(key: CargoNodeKey) {
-        faceRoles.remove(key)
-        CargoBlockBehaviorRegistry.unregister(key)
-    }
-
-    override fun saveExtra(root: CompoundTag, key: CargoNodeKey) {
-        val roles = faceRoles[key] ?: return
-        if (roles.isEmpty()) return
-        val sub = CompoundTag()
-        for ((face, role) in roles) sub.putString(face, role)
-        root.put("face-roles", sub)
-    }
-
+    override val options get() = meshOptions
+    private val price = (section?.getLong("energy-per-item", 1L) ?: 1L).coerceAtLeast(0L)
+    fun setFaceRole(key: CargoNodeKey, face: String, role: String) =
+        face.lowercase() in FACES && setOption(key, face.lowercase(), role.lowercase())
+    fun faceRolesOf(key: CargoNodeKey) = FACES.associateWith { value(key, it) }.filterValues { it != "none" }
+    override fun onNodeLoaded(key: CargoNodeKey) { CargoBlockBehaviorRegistry.registerMesh(key, this) }
     override fun loadExtra(root: CompoundTag, key: CargoNodeKey) {
-        val sub = root.getCompound("face-roles") ?: return
-        val roles = ConcurrentHashMap<String, String>()
-        for (face in FACES) {
-            val role = sub.getString(face, "")?.takeIf { it.isNotBlank() } ?: continue
-            roles[face] = role
+        super.loadExtra(root,key)
+        root.getCompound("face-roles")?.let { sub ->
+            for (f in FACES) sub.getString(f, "").takeIf { it.isNotEmpty() }?.let { setFaceRole(key, f, it) }
         }
-        if (roles.isNotEmpty()) faceRoles[key] = roles
     }
-
-    companion object {
-        val FACES = listOf("north", "south", "east", "west", "up", "down")
+    private fun neighbor(key: CargoNodeKey, side: String): CargoPort? {
+        val dir = org.bukkit.block.BlockFace.valueOf(side.uppercase())
+        var pos = key.next(dir)
+        var gaps = if (value(key,"search") == "remote") 7 else 0
+        while (true) {
+            val b = pos.block() ?: return null
+            if (value(key,"search") == "remote" && CargoBlockBehaviorRegistry.behaviorAt(pos)?.configurationType == configurationType) {
+                pos = pos.next(dir)
+                continue
+            }
+            CargoPort.at(pos)?.let { return it }
+            val chain = b.type.name == "CHAIN" || b.type.name.endsWith("_CHAIN")
+            if (!chain && (!b.type.isAir || gaps-- <= 0)) return null
+            pos = pos.next(dir)
+        }
     }
-}
-
-/**
- * 链式传输器: 沿朝向运输 —— 收集朝向连续容器链, 物品逐段向前流动。
- * 从链尾向链头遍历 (tail-first): 同一 ChoTen tick 内每件物品只前移一段。
- * 任意成功搬运即耗尽本轮预算 (rate); 链中断 (非容器) 自然终止。
- */
-class ChainTransportBehavior(
-    block: BlockDefinition,
-    nodeType: CargoNodeType,
-    linkDistance: Int,
-    section: ConfigSection?,
-) : CargoBlockBehavior(block, nodeType, linkDistance) {
-
-    private val facing: String = section?.getString("facing", "north")?.takeIf { it.isNotBlank() } ?: "north"
-    private val rate = section?.getInt("rate", 64)?.coerceAtLeast(1) ?: 64
-    private val energyPerItem = section?.getLong("energy-per-item", 1L) ?: 1L
-
     override fun onCargoTick(key: CargoNodeKey) {
-        val dir = CargoRouting.dirOf(facing)
-        // 链: 从朝向第 1 格开始的连续容器 (chain[0] 最靠近传输器)
-        val chain = ArrayList<VanillaContainerStorage>(4)
-        var steps = 1
-        while (steps <= MAX_CHAIN) {
-            val at = VanillaContainerStorage.at(CargoRouting.offset(key, dir, steps)) ?: break
-            chain.add(at)
-            steps++
+        val roles = faceRolesOf(key)
+        if (roles.isEmpty()) {
+            CargoRuntimeStatus.reason(key, "六方向均为 none，请右键配置输入/输出方向")
+            return
         }
-        if (chain.size < 2) return
-        var budget = rate
-        // 尾 -> 头: 每段把物品推向下一段
-        for (i in chain.size - 2 downTo 0) {
-            if (budget <= 0) break
-            // 大箱子两半在链里相邻: 同一库存内搬运是空转, 跳过
-            if (ContainerSlots.sameContainer(chain[i].backingInventory(), chain[i + 1].backingInventory())) continue
-            val moved = CargoTransfer.move(chain[i], chain[i + 1], null, budget, energyPerItem, key)
-            budget -= moved
+        val net = CargoNetworkManager.network(key)?.takeIf { it.isUsable }
+        if (net == null) {
+            CargoRuntimeStatus.reason(key, "物流网不可用或尚未入网")
+            return
         }
-        // 入料: 传输器**背面**的容器若有货, 推进链头。
-        // 早前只做链内 shift, 背面容器从不被抽取 —— 玩家按常规习惯
-        // "背面上料 / 正面排出"摆放时, 传输器表现为完全不通。
-        // 放在链内推进之后: 否则刚上料的物品同一 tick 又被 chain[0] -> chain[1] 推走。
-        if (budget > 0) {
-            val behind = VanillaContainerStorage.at(CargoRouting.offset(key, dir, -1))
-            if (behind != null && !ContainerSlots.sameContainer(behind.backingInventory(), chain[0].backingInventory())) {
-                CargoTransfer.move(behind, chain[0], null, budget, energyPerItem, key)
+        val inv = buffer(key) ?: return
+        val incoming = CargoPort(inv, (0..8).toList(), { (0..8).toList() })
+        val outgoing = CargoPort(inv, (9..17).toList(), { (9..17).toList() })
+        val inputs = roles.filterValues { it == "input" }.keys.mapNotNull { neighbor(key,it) }
+        val outputs = roles.filterValues { it == "output" }.keys.mapNotNull { neighbor(key,it) }
+        fun distribute(peers: List<CargoPort>, collecting: Boolean) {
+            var left = budget(key)
+            for (peer in peers) {
+                if (left <= 0) break
+                val n = if (collecting) move(key, peer, incoming, left, price) else move(key, outgoing, peer, left, price)
+                if (shared(key)) left -= n
             }
         }
-    }
-
-    companion object {
-        /** 链扫描上限 (防卡服)。 */
-        const val MAX_CHAIN = 64
+        val stores = if (roles.values.toSet().size == 1) net.nodes().filter {
+            it.key != key && it.storage != null && CargoBlockBehaviorRegistry.behaviorAt(it.key) !is ConfigurableTransport
+        }.mapNotNull { CargoPort.at(it.key) }.filter { store ->
+            (inputs + outputs).none { ContainerSlots.sameContainer(store.inv, it.inv) }
+        } else emptyList()
+        distribute(if ("output" in roles.values) outputs else stores, false)
+        // Each input slot feeds only its matching output slot. Nine full stacks cost one CT.
+        for (i in 0..8) {
+            val stack = inv.getItem(i) ?: continue
+            val dest = inv.getItem(i + 9)
+            if (dest != null && !dest.isSimilar(stack)) continue
+            val n = minOf(stack.amount, stack.maxStackSize - (dest?.amount ?: 0))
+            if (n <= 0) continue
+            inv.setItem(i + 9, stack.clone().also { it.amount = (dest?.amount ?: 0) + n })
+            inv.setItem(i, if (n == stack.amount) null else stack.also { it.amount -= n })
+        }
+        distribute(if ("input" in roles.values) inputs else stores, true)
     }
 }
 
-/**
- * 坐标传输器: 传输到位置记录仪指定位置; 距离无上限、可跨世界 (目标世界需加载)。
- * 无过滤功能 (filter 硬编码放行)。目标: 位置记录仪物品右键写入 (NBT 持久化)。
- */
-class CoordinateTransportBehavior(
-    block: BlockDefinition,
-    nodeType: CargoNodeType,
-    linkDistance: Int,
-    section: ConfigSection?,
-) : CargoInteractiveBehavior(block, nodeType, linkDistance) {
+class ChainTransportBehavior(block: BlockDefinition, type: CargoNodeType, distance: Int,
+                             section: ConfigSection?, advanced: Boolean = false) :
+    ConfigurableTransport(block, type, distance, section, advanced, 9) {
+    override val options = listOf(
+        CargoOption("search","链检索",listOf("interrupt","penetrate","zero")),
+        CargoOption("chain-order","链顺序",listOf("forward","reverse","random")),
+        CargoOption("cycle","首尾循环",listOf("off","on")),
+        CargoOption("self","自身插队",listOf("none","start","end"))
+    )
+    private val price = (section?.getLong("energy-per-item",1L) ?: 1L).coerceAtLeast(0L)
+    override fun onCargoTick(key: CargoNodeKey) {
+        val dir = face(key)
+        val mode = value(key,"search")
+        val ports = ArrayList<CargoPort>()
+        var pos = key
+        var steps = 0
+        while (mode != "zero" || steps < 2) {
+            pos = pos.next(dir)
+            steps++
+            val peer = CargoBlockBehaviorRegistry.behaviorAt(pos)
+            val same = peer?.configurationType == configurationType
+            if (same && mode == "penetrate") continue
+            ports += CargoPort.at(pos) ?: break
+            if (same && mode == "interrupt") break
+        }
+        val self = value(key,"self")
+        if (self != "none") CargoPort.at(key)?.let { ports.add(if (self == "start") 0 else ports.size,it) }
+        when (value(key,"chain-order")) {
+            "reverse" -> ports.reverse()
+            "random" -> ports.shuffle()
+        }
+        if (ports.size < 2) {
+            CargoRuntimeStatus.reason(key, "朝向 ${dir.name.lowercase()}仅找到 ${ports.size} 个库存，链式至少需要两个")
+            return
+        }
+        if (value(key,"cycle") == "on") ports.add(ports.first())
+        var left = budget(key)
+        for (i in ports.size - 2 downTo 0) {
+            if (left <= 0) break
+            val n = move(key,ports[i],ports[i+1],left,price)
+            if (shared(key)) left -= n
+        }
+    }
+}
 
-    private val rate = section?.getInt("rate", 64)?.coerceAtLeast(1) ?: 64
-    private val energyPerItem = section?.getLong("energy-per-item", 2L) ?: 2L
-    /** 输入侧朝向 (默认北; 输出 = 反向)。 */
-    private val facing: String = section?.getString("facing", "north")?.takeIf { it.isNotBlank() } ?: "north"
-
-    /** 每方块位置 -> 目标位置 (onLoad 恢复, NBT 持久化)。 */
+class CoordinateTransportBehavior(block: BlockDefinition, type: CargoNodeType, distance: Int,
+                                  section: ConfigSection?, advanced: Boolean = false) :
+    ConfigurableTransport(block, type, distance, section, advanced) {
     private val targets = ConcurrentHashMap<CargoNodeKey, CargoNodeKey>()
-
+    private val owners = ConcurrentHashMap<CargoNodeKey, java.util.UUID>()
+    private val price = (section?.getLong("energy-per-item",2L) ?: 2L).coerceAtLeast(0L)
     override fun onCargoTick(key: CargoNodeKey) {
         val target = targets[key] ?: return
-        val source = VanillaContainerStorage.at(CargoRouting.offset(key, CargoRouting.dirOf(facing), -1)) ?: return
-        val dest = VanillaContainerStorage.at(target) ?: return
-        // 目标就是来源容器 (或同一大箱子另一半): 自环只会白扣电
-        if (ContainerSlots.sameContainer(source.backingInventory(), dest.backingInventory())) return
-        CargoTransfer.move(source, dest, null, rate, energyPerItem, key)
+        val targetBlock = target.block() ?: return
+        val owner = owners[key] ?: return
+        if (org.bukkit.Bukkit.getPlayer(owner) != null && !recorderPermission(owner, targetBlock)) return
+        val src = CargoPort.at(key.next(face(key).oppositeFace)) ?: return
+        val dst = CargoPort.at(target) ?: return
+        move(key, src, dst, budget(key), price)
     }
-
-    /** 位置记录仪/命令设置目标 (跨世界)。 */
-    fun setTarget(key: CargoNodeKey, target: CargoNodeKey) {
+    fun setTarget(key: CargoNodeKey, target: CargoNodeKey, owner: java.util.UUID) {
+        val block = target.block() ?: return
+        if (!recorderPermission(owner, block)) return
         targets[key] = target
+        owners[key] = owner
+        markChanged(key)
     }
-
-    fun targetOf(key: CargoNodeKey): CargoNodeKey? = targets[key]
-
-    /** 空手右键: 报告当前目标。 */
-    override fun onUse(player: Player, key: CargoNodeKey, context: UseOnContext): InteractionResult {
-        val t = targets[key]
-        player.sendMessage(
-            if (t == null) "§7[物流] 坐标传输器: 未设置目标 (拿位置记录仪右键写入)"
-            else "§7[物流] 坐标传输器目标: (${t.x}, ${t.y}, ${t.z}) @ ${t.worldId.take(8)}…"
-        )
-        return InteractionResult.SUCCESS_AND_CANCEL
-    }
-
+    fun targetOf(key: CargoNodeKey) = targets[key]
     override fun onNodeUnloaded(key: CargoNodeKey) {
+        super.onNodeUnloaded(key)
         targets.remove(key)
+        owners.remove(key)
     }
-
     override fun saveExtra(root: CompoundTag, key: CargoNodeKey) {
+        super.saveExtra(root,key)
         targets[key]?.let {
-            root.putString("target-world", it.worldId)
-            root.putInt("target-x", it.x)
-            root.putInt("target-y", it.y)
-            root.putInt("target-z", it.z)
+            root.putString("target-world",it.worldId)
+            root.putInt("target-x",it.x)
+            root.putInt("target-y",it.y)
+            root.putInt("target-z",it.z)
         }
+        owners[key]?.let { root.putString("target-owner",it.toString()) }
     }
-
     override fun loadExtra(root: CompoundTag, key: CargoNodeKey) {
-        val world = root.getString("target-world", "")
-        if (world.isNotBlank()) {
-            targets[key] = CargoNodeKey(world, root.getInt("target-x", 0), root.getInt("target-y", 0), root.getInt("target-z", 0))
-        }
+        super.loadExtra(root,key)
+        val world = root.getString("target-world","")
+        if (world.isNotBlank()) targets[key] = CargoNodeKey(world, root.getInt("target-x",0),root.getInt("target-y",0),root.getInt("target-z",0))
+        runCatching { java.util.UUID.fromString(root.getString("target-owner","")) }.getOrNull()?.let { owners[key] = it }
     }
 }
 
@@ -605,11 +539,16 @@ internal fun createFull(
     "bridge" -> CargoBridgeBehavior(block, nodeType, linkDistance)
     "unit", "storage" -> CargoUnitBehavior(block, nodeType, linkDistance, variant)
     "injector" -> CargoInjectorBehavior(block, nodeType, linkDistance)
-    "point_single", "point-transporter" -> PointTransportSingleBehavior(block, nodeType, linkDistance, section)
-    "point", "point_transporter" -> PointTransportBehavior8(block, nodeType, linkDistance, section)
+    "point_single", "point-transporter" -> PointTransportBehavior(block, nodeType, linkDistance, section, 1)
+    "point", "point_transporter" -> PointTransportBehavior(block, nodeType, linkDistance, section, 8)
     "mesh" -> MeshTransportBehavior(block, nodeType, linkDistance, section)
     "chain" -> ChainTransportBehavior(block, nodeType, linkDistance, section)
     "coordinate" -> CoordinateTransportBehavior(block, nodeType, linkDistance, section)
+    "advanced_point" -> PointTransportBehavior(block, nodeType, linkDistance, section, 8, true)
+    "advanced_mesh" -> MeshTransportBehavior(block, nodeType, linkDistance, section, true)
+    "advanced_chain" -> ChainTransportBehavior(block, nodeType, linkDistance, section, true)
+    "advanced_coordinate" -> CoordinateTransportBehavior(block, nodeType, linkDistance, section, true)
+    "crafting_terminal" -> CargoTerminalBehavior(block, nodeType, linkDistance, section, true)
     "wireless_tx" -> WirelessTransmitterBehavior(block, nodeType, linkDistance, section)
     "wireless_rx" -> WirelessReceiverBehavior(block, nodeType, linkDistance, section)
     "recipe_encoder" -> RecipeEncoderBehavior(block, nodeType, linkDistance, section)

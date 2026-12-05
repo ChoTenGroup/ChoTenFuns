@@ -24,6 +24,24 @@ class MachineSlotsTest {
     }
 
     @Test
+    fun `icon chars are indexed without becoming item slots`() {
+        val slots = SlotMap.fromLayout(
+            rows = listOf("#I#X#O#WS", "#####N#KR"),
+            charRoles = MachineUiConfig().charRoles,
+            rowOffset = 1,
+        )
+        assertEquals(12, slots.charToSlot['X'])
+        assertEquals(16, slots.charToSlot['W'])
+        assertEquals(23, slots.charToSlot['N'])
+        assertEquals(25, slots.charToSlot['K'])
+        assertEquals(26, slots.charToSlot['R'])
+        assertEquals(listOf(10), slots.inputIndexes)
+        assertEquals(listOf(14), slots.outputIndexes)
+        assertNull(slots.slotAt(12))
+        assertNull(slots.slotAt(25))
+    }
+
+    @Test
     fun `same char on multiple rows creates multiple slots`() {
         val slots = SlotMap.fromLayout(
             rows = listOf("IIIIIIIII", "#I#######"),

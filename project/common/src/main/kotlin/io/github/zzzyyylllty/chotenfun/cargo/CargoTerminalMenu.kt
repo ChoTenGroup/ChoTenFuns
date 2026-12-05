@@ -77,7 +77,7 @@ object CargoTerminalMenu {
         val session = sessions.merge(player.uniqueId, 1) { a, b -> a + b }!!
 
         val state = MenuRenderer.PageState(safePage, maxPage)
-        val rows = menu?.resolvedRows ?: 6
+        val rows = 6
         val placeholders = mapOf(
             "count" to summary.size.toString(),
             "total" to summary.sumOf { it.amount.toLong() }.toString(),
@@ -94,6 +94,7 @@ object CargoTerminalMenu {
 
         player.openMenu<Chest>(title) {
             rows(rows)
+            handLocked(false)
             onBuild { _, inv ->
                 MenuRenderer.paint(player, inv, menu ?: fallbackDefinition(), state, placeholders)
                 val slice = summary.drop(safePage * pageSize).take(pageSize)
@@ -109,6 +110,12 @@ object CargoTerminalMenu {
             onClick(lock = true) { event ->
                 val raw = event.rawSlot
                 val player1 = event.clicker
+                val currentNetwork = CargoNetworkManager.network(key)?.takeIf { it.isUsable }
+                if (currentNetwork == null || CargoBlockBehaviorRegistry.behaviorAt(key) !is CargoTerminalBehavior) {
+                    event.isCancelled = true
+                    player1.closeInventory()
+                    return@onClick
+                }
                 val slotRole = menu?.slots?.firstOrNull { it.index == raw }?.role
 
                 // 翻页在下一 tick 执行: closeInventory() 会同步派发
@@ -146,12 +153,8 @@ object CargoTerminalMenu {
                     val clickedInv = event.clickEvent().clickedInventory ?: return@onClick
                     val live = clickedInv.getItem(slot)
                     if (live == null || live.type.isAir || !live.isSimilar(clicked)) return@onClick
-                    // 带自定义 meta 的物品按 key 重建会丢 meta: 拒绝存入, 原地保留
-                    if (!CargoTransfer.isPlainStack(clicked)) {
-                        player1.sendMessage("§c[终端] 带自定义属性的物品不能存入 (会失去附魔/名称等)")
-                        return@onClick
-                    }
-                    val deposited = deposit(player1, network, clicked)
+                    // CargoTransfer's exact snapshots preserve metadata end to end.
+                    val deposited = deposit(player1, currentNetwork, clicked)
                     if (deposited > 0) {
                         val left = live.amount - deposited
                         if (left <= 0) clickedInv.setItem(slot, null)
@@ -172,7 +175,8 @@ object CargoTerminalMenu {
                     // 搬运物品: 顶部槽被清空/写入都会被丢弃, 而下方又已从网络取出一份
                     // -> 产生复制窗口。这些点击类型一律直接取消, 不做任何结算。
                     val ce = event.clickEvent()
-                    if (ce.isShiftClick || ce.clickedInventory !== event.inventory) {
+                    if (ce.click !in listOf(org.bukkit.event.inventory.ClickType.LEFT, org.bukkit.event.inventory.ClickType.RIGHT) ||
+                        ce.clickedInventory !== event.inventory) {
                         return@onClick
                     }
                     val position = itemSlots.indexOf(raw)
@@ -187,7 +191,7 @@ object CargoTerminalMenu {
                     val want = if (event.clickEvent().isRightClick) 1 else entry.key.let {
                         CargoTransfer.buildItem(it, 1)?.maxStackSize ?: 64
                     }
-                    val got = withdraw(network, entry.key, want)
+                    val got = withdraw(currentNetwork, entry.key, want)
                     if (got > 0) {
                         val stack = CargoTransfer.buildItem(entry.key, got)
                         if (stack != null) {
@@ -195,7 +199,7 @@ object CargoTerminalMenu {
                             val back = leftover.values.sumOf { it.amount }
                             if (back > 0) {
                                 // 背包满: 退回网络; 网络也放不下 -> 掉落在玩家脚下 (绝不静默销毁)
-                                val refunded = depositAny(network, entry.key, back)
+                                val refunded = depositAny(currentNetwork, entry.key, back)
                                 val lost = back - refunded
                                 if (lost > 0) {
                                     val drop = CargoTransfer.buildItem(entry.key, lost)
@@ -206,7 +210,7 @@ object CargoTerminalMenu {
                             player1.sendMessage("§7[终端] 已取出 §f${got - back} §7件")
                         } else {
                             // buildItem 失败 (极端竞态): 原样退回网络
-                            depositAny(network, entry.key, got)
+                            depositAny(currentNetwork, entry.key, got)
                         }
                     }
                     // 操作后刷新图标 (延迟一 tick, 避开取消回滚窗口)。
@@ -261,8 +265,7 @@ object CargoTerminalMenu {
 
     /** 存入持定 ItemStack (完整 meta; 逐端点)。 */
     private fun deposit(player: Player, network: CargoNetwork, stack: ItemStack): Int {
-        // 防御: 调用方已校验 isPlainStack; 这里再兜底一次, 拒收带 meta 的物品
-        if (!CargoTransfer.isPlainStack(stack)) return 0
+        if (stack.type.isAir) return 0
         val id = CargoTransfer.itemKeyOf(stack) ?: "material:" + stack.type.name.lowercase()
         var remaining = stack.amount
         for (storage in network.storages()) {
@@ -297,7 +300,7 @@ object CargoTerminalMenu {
         val stack = CargoTransfer.buildItem(key, 1)
         val local = HashMap(placeholders).apply {
             put("amount", amount.toString())
-            put("key", key)
+            put("key", if (key.startsWith("stack64:")) "${stack?.type?.name?.lowercase() ?: "item"} · 精确物品" else key)
         }
         if (stack != null) {
             stack.amount = 1
@@ -321,11 +324,7 @@ object CargoTerminalMenu {
         return if (template != null) {
             MenuItemFactory.build(template, local, fallbackMaterial = Material.BARRIER)
         } else {
-            ItemStack(Material.BARRIER).also {
-                val meta = it.itemMeta
-                meta?.setDisplayName("§c未知物品")
-                it.itemMeta = meta
-            }
+            io.github.zzzyyylllty.chotenfun.menu.UiIcons.button("status_error", "§c未知物品")
         }
     }
 

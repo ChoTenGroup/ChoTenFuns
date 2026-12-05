@@ -158,7 +158,9 @@ object MenuItemFactory {
             // 状态分档: 靠耐久损耗值切换资源包贴图 (1.21.2+ 也可用 item-model)
             applyDamage(meta, template.damage)
         }
-        template.itemModel?.takeIf { it.isNotBlank() }?.let { applyItemModel(meta, it, template.id) }
+        val chosenModel = template.itemModel?.takeIf { it.isNotBlank() }
+            ?: UiIcons.forTemplate(template.id)?.let(UiIcons::model)
+        chosenModel?.let { applyItemModel(meta, it, template.id) }
 
         stack.itemMeta = meta
         return stack
@@ -169,6 +171,8 @@ object MenuItemFactory {
         val method = itemModelMethod ?: run {
             if (itemModelUnavailable) return
             val found = runCatching {
+                ItemMeta::class.java.getMethod("setItemModel", NamespacedKey::class.java)
+            }.getOrNull() ?: runCatching {
                 ItemMeta::class.java.getMethod("setItemModel", Key::class.java)
             }.getOrNull()
             if (found == null) {
@@ -179,8 +183,12 @@ object MenuItemFactory {
             itemModelMethod = found
             found
         }
-        runCatching { method.invoke(meta, Key.key(model)) }
-            .onFailure { warningS("Failed to set item-model '$model' on '$label': ${it.message}") }
+        runCatching {
+            val argument = if (method.parameterTypes.single() == NamespacedKey::class.java) {
+                requireNotNull(NamespacedKey.fromString(model)) { "Invalid item model: $model" }
+            } else Key.key(model)
+            method.invoke(meta, argument)
+        }.onFailure { warningS("Failed to set item-model '$model' on '$label': ${it.message}") }
     }
 
     /** 耐久损耗值 (用于资源包 durability 模型); 探针式反射, 类/方法均缓存。 */
@@ -249,7 +257,9 @@ object MenuItemFactory {
         if (template.lore.isNotEmpty()) meta.lore(template.lore.map { noItalic(render(it, placeholders)) })
         template.customModelData?.let { runCatching { meta.setCustomModelData(it) } }
         if (template.glint) runCatching { meta.setEnchantmentGlintOverride(true) }
-        template.itemModel?.takeIf { it.isNotBlank() }?.let { applyItemModel(meta, it, template.id) }
+        val chosenModel = template.itemModel?.takeIf { it.isNotBlank() }
+            ?: UiIcons.forTemplate(template.id)?.let(UiIcons::model)
+        chosenModel?.let { applyItemModel(meta, it, template.id) }
         stack.itemMeta = meta
         return stack
     }

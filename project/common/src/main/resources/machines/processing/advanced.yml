@@ -157,13 +157,11 @@ electric_assembler:
     title: "<#6d6d76>装配台 <#6fb3b0>%machine%"
     layout:
       - "#########"
-      - "#IJCXOGOW"
+      - "#IJCXO#OW"
       - "####S#NKR"
-    # J/G 不在默认字符表里, 必须声明为输入槽 (否则被当装饰, 配方凑不齐两种原料);
-    # 不用 A/B: A 是自动输出按钮的默认字符。
+    # I 可放通用材料，J 接收配方的另一种材料。
     char-roles:
       J: input
-      G: input
     char-filters:
       J:
         - chotenfuns:iron_plate
@@ -172,7 +170,6 @@ electric_assembler:
         - chotenfuns:iron_gear
         - chotenfuns:circuit_basic
         - chotenfuns:ruby
-      G:
         - chotenfuns:iron_dust
         - chotenfuns:gold_dust
         - chotenfuns:copper_dust
@@ -222,7 +219,7 @@ water_collector:
     title: "<#6d6d76>大气集水器 <#7289b5>%machine%"
     layout:
       - "#########"
-      - "###CXOOOW"
+      - "#IICXOO#W"
       - "#####N#KR"
   recipes:
     water_collector_water:
@@ -250,7 +247,7 @@ arc_furnace:
     title: "<#6d6d76>电弧炉 <#b394c7>%machine%"
     layout:
       - "#########"
-      - "#IICXOOOW"
+      - "#IICXOO#W"
       - "#####N#KR"
     char-filters:
       I:

@@ -25,7 +25,7 @@ class CargoFileParserTest {
     @Test
     fun coreNodesParse() {
         val defs = parseResource("core.yml")
-        assertEquals(setOf("cargo_hub", "cargo_bridge", "cargo_injector", "cargo_terminal"), defs.keys)
+        assertEquals(setOf("cargo_hub", "cargo_bridge", "cargo_injector", "cargo_terminal", "cargo_crafting_terminal"), defs.keys)
 
         val hub = defs.getValue("cargo_hub")
         assertEquals("hub", hub.cargoType)
@@ -51,7 +51,7 @@ class CargoFileParserTest {
     @Test
     fun unitVariantsAndTicking() {
         val defs = parseResource("units.yml")
-        assertEquals(4, defs.size)
+        assertEquals(8, defs.size)
 
         val plain = defs.getValue("cargo_unit")
         assertFalse(plain.variant.layered)
@@ -78,7 +78,9 @@ class CargoFileParserTest {
         assertEquals(
             setOf(
                 "cargo_point_single", "cargo_point", "cargo_mesh", "cargo_chain",
-                "cargo_coordinate", "cargo_wireless_tx", "cargo_wireless_rx"
+                "cargo_coordinate", "cargo_wireless_tx", "cargo_wireless_rx",
+                "cargo_advanced_point", "cargo_advanced_mesh", "cargo_advanced_chain", "cargo_advanced_coordinate",
+                "cargo_point_transport", "cargo_mesh_transport"
             ),
             defs.keys,
         )
@@ -96,10 +98,10 @@ class CargoFileParserTest {
         assertEquals(1, (mesh.params["energy-per-item"] as Number).toInt())
 
         val chain = defs.getValue("cargo_chain")
-        assertEquals("north", chain.params["facing"])
+        assertEquals("block", chain.params["facing"])
 
         val wirelessTx = defs.getValue("cargo_wireless_tx")
-        assertEquals("north", wirelessTx.params["facing"])
+        assertEquals("block", wirelessTx.params["facing"])
         assertEquals(2, (wirelessTx.params["energy-per-item"] as Number).toInt())
     }
 

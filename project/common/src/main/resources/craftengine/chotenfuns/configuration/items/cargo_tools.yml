@@ -1,0 +1,66 @@
+items:
+  chotenfuns:cargo_configurator:
+    data:
+      item_name: <!i><#6fb3b0>物流配置器
+    model: minecraft:item/stick
+  chotenfuns:cargo_painter:
+    data:
+      item_name: <!i><#6fb3b0>物流绘制器
+    model: minecraft:item/brush
+  chotenfuns:cargo_recorder:
+    data:
+      item_name: <!i><#6fb3b0>位置记录仪
+    model: minecraft:item/compass
+  chotenfuns:cargo_blueprint:
+    data:
+      item_name: <!i><#6fb3b0>空白物流蓝图
+    model: minecraft:item/paper
+recipes:
+  chotenfuns:cargo_configurator:
+    type: shaped
+    pattern:
+    - AB
+    - CA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:comparator
+      C: minecraft:stick
+    result:
+      id: chotenfuns:cargo_configurator
+      count: 1
+  chotenfuns:cargo_painter:
+    type: shaped
+    pattern:
+    - AB
+    - CA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:glow_ink_sac
+      C: minecraft:stick
+    result:
+      id: chotenfuns:cargo_painter
+      count: 1
+  chotenfuns:cargo_recorder:
+    type: shaped
+    pattern:
+    - AB
+    - CA
+    ingredients:
+      A: minecraft:iron_ingot
+      B: minecraft:compass
+      C: minecraft:stick
+    result:
+      id: chotenfuns:cargo_recorder
+      count: 1
+  chotenfuns:cargo_blueprint:
+    type: shaped
+    pattern:
+    - AB
+    - CA
+    ingredients:
+      A: minecraft:paper
+      B: minecraft:redstone
+      C: minecraft:stick
+    result:
+      id: chotenfuns:cargo_blueprint
+      count: 1

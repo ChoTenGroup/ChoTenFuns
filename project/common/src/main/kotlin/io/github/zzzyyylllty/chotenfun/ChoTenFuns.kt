@@ -77,6 +77,7 @@ object ChoTenFun : Plugin() {
         PowerBlockBehaviors.register(defaultDistance, enabled)
         registerMachineBehaviorType()
         // 物流行为类型 (同样 LOAD 阶段, 先于 CE 解析方块配置)
+        io.github.zzzyyylllty.chotenfun.cargo.CargoFileLoader.loadDefault()
         io.github.zzzyyylllty.chotenfun.cargo.CargoBlockBehaviors.register()
     }
 
